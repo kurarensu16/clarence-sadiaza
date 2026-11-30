@@ -1,0 +1,714 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Resizable,
+  ResizablePanel,
+  ResizableHandle,
+} from "@ui-sdk/react/resizable";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
+import {
+  Menu,
+  MenuTrigger,
+  MenuContent,
+  MenuRadioGroup,
+  MenuRadioItem,
+} from "@ui-sdk/react/menu";
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerContent,
+  DrawerTitle,
+  DrawerClose,
+} from "@ui-sdk/react/drawer";
+import {
+  Files,
+  MagnifyingGlass,
+  TerminalWindow,
+  Palette,
+  List,
+  X,
+  CaretDown,
+  CaretRight,
+  FolderSimple,
+  FolderOpen,
+  FileTsx,
+  FileTs,
+  FileText,
+  BracketsCurly,
+  Eye,
+  Code,
+  GitBranch,
+  Check,
+} from "@phosphor-icons/react";
+import {
+  sortProjectsNewestFirst,
+  type PublicPortfolioData,
+} from "@/lib/portfolio-types";
+import {
+  IDE_THEMES,
+  useIdeTheme,
+  type IdeTheme,
+} from "@/components/providers/theme-provider";
+import {
+  CORE_FILES,
+  generateCodeSource,
+  getFileMeta,
+  type IdeFileId,
+} from "./ide-files";
+import { PreviewView } from "./preview-views";
+import { CodeView } from "./code-view";
+import { IdeTerminal } from "./ide-terminal";
+import { CommandPalette } from "./command-palette";
+
+export function IdeWorkspace({
+  data,
+  isDemoFallback,
+}: {
+  data: PublicPortfolioData;
+  isDemoFallback?: boolean;
+}) {
+  const { theme, setTheme } = useIdeTheme();
+
+  const [openTabs, setOpenTabs] = useState<IdeFileId[]>([
+    "about.tsx",
+    "projects/index.tsx",
+  ]);
+  const [activeFile, setActiveFile] = useState<IdeFileId>("about.tsx");
+  const [viewMode, setViewMode] = useState<"preview" | "code">("preview");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [projectsExpanded, setProjectsExpanded] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const openFile = useCallback((id: IdeFileId) => {
+    setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setActiveFile(id);
+    setMobileDrawerOpen(false);
+  }, []);
+
+  const closeTab = useCallback(
+    (id: IdeFileId, e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      setOpenTabs((prev) => {
+        const next = prev.filter((t) => t !== id);
+        if (activeFile === id) {
+          const idx = prev.indexOf(id);
+          const fallback = next[Math.max(0, idx - 1)] ?? next[0] ?? "about.tsx";
+          if (next.length === 0) {
+            setActiveFile("about.tsx");
+            return ["about.tsx"];
+          }
+          setActiveFile(fallback);
+        }
+        return next;
+      });
+    },
+    [activeFile]
+  );
+
+  // Global IDE keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if (mod && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        setSidebarOpen((v) => !v);
+      } else if (mod && e.key === "`") {
+        e.preventDefault();
+        setTerminalOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const activeMeta = useMemo(
+    () => getFileMeta(activeFile, data.projects),
+    [activeFile, data.projects]
+  );
+
+  const codeSource = useMemo(
+    () => generateCodeSource(activeFile, data),
+    [activeFile, data]
+  );
+  const lineCount = useMemo(() => codeSource.split("\n").length, [codeSource]);
+
+  const workspaceHandle = data.about?.handle ?? "clarence-sadiaza";
+  const availabilityDot =
+    data.about?.availabilityState === "available"
+      ? "bg-[var(--ide-green)]"
+      : data.about?.availabilityState === "open"
+        ? "bg-[var(--ide-amber)]"
+        : "bg-[var(--ide-fg-subtle)]";
+
+  const activeThemeLabel =
+    IDE_THEMES.find((t) => t.id === theme)?.label ?? "Carbon Dark";
+
+  const explorerContent = (
+    <div className="flex h-full w-full flex-col bg-[var(--ide-sidebar)] select-none">
+      <div className="hidden h-9 shrink-0 items-center justify-between border-b border-[var(--ide-border)] px-3.5 md:flex">
+        <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--ide-fg-muted)]">
+          Explorer
+        </span>
+      </div>
+
+      <div className="flex-1 overflow-y-auto py-2 font-mono text-[13px]">
+        <div className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold uppercase tracking-wider text-[var(--ide-fg-muted)]">
+          <CaretDown size={12} />
+          <span className="truncate">{workspaceHandle}</span>
+        </div>
+
+        <div className="mt-1 flex flex-col">
+          {CORE_FILES.filter((f) => !f.folder).map((file) => (
+            <ExplorerRow
+              key={file.id}
+              active={activeFile === file.id}
+              ext={file.ext}
+              label={file.name}
+              onClick={() => openFile(file.id)}
+            />
+          ))}
+
+          {/* Expandable projects/ folder */}
+          <button
+            type="button"
+            onClick={() => setProjectsExpanded((v) => !v)}
+            className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left text-[var(--ide-fg-muted)] hover:bg-[var(--ide-surface)] hover:text-[var(--ide-fg)] md:py-1.5"
+          >
+            {projectsExpanded ? (
+              <CaretDown
+                size={13}
+                className="shrink-0 text-[var(--ide-fg-subtle)]"
+              />
+            ) : (
+              <CaretRight
+                size={13}
+                className="shrink-0 text-[var(--ide-fg-subtle)]"
+              />
+            )}
+            {projectsExpanded ? (
+              <FolderOpen
+                size={15}
+                className="shrink-0 text-[var(--ide-fg-muted)]"
+              />
+            ) : (
+              <FolderSimple
+                size={15}
+                className="shrink-0 text-[var(--ide-fg-muted)]"
+              />
+            )}
+            <span>projects</span>
+          </button>
+
+          {projectsExpanded && (
+            <div className="flex flex-col">
+              <ExplorerRow
+                active={activeFile === "projects/index.tsx"}
+                ext="tsx"
+                label="index.tsx"
+                indent
+                onClick={() => openFile("projects/index.tsx")}
+              />
+              {sortProjectsNewestFirst(data.projects).map((p) => {
+                const fileId: IdeFileId = `projects/${p.slug}.mdx`;
+                return (
+                  <ExplorerRow
+                    key={p._id}
+                    active={activeFile === fileId}
+                    ext="mdx"
+                    label={`${p.slug}.mdx`}
+                    indent
+                    onClick={() => openFile(fileId)}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {isDemoFallback && (
+        <div className="border-t border-[var(--ide-border)] bg-[var(--ide-chrome)] px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[var(--ide-fg-subtle)]">
+          Starter preview mode. Connect Convex via{" "}
+          <span className="text-[var(--ide-fg-muted)]">npx convex dev</span> to
+          enable live CMS sync.
+        </div>
+      )}
+    </div>
+  );
+
+  const editorAndTerminal = (
+    <div className="flex h-full w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden bg-[var(--ide-editor)]">
+      {/* Multi-Tab Bar */}
+      <div className="flex h-10 w-full shrink-0 items-center overflow-x-auto border-b border-[var(--ide-border)] bg-[var(--ide-sidebar)]">
+        {openTabs.map((tabId) => {
+          const meta = getFileMeta(tabId, data.projects);
+          const isActive = tabId === activeFile;
+          return (
+            <div
+              key={tabId}
+              role="tab"
+              aria-selected={isActive}
+              tabIndex={0}
+              onClick={() => setActiveFile(tabId)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setActiveFile(tabId);
+                }
+              }}
+              className={`group flex h-full shrink-0 cursor-pointer items-center gap-2 border-r border-[var(--ide-border)] px-3 font-mono text-[12px] transition-colors sm:px-3.5 sm:text-[13px] ${
+                isActive
+                  ? "border-t-2 border-t-[var(--ide-accent)] bg-[var(--ide-editor)] text-[var(--ide-fg)]"
+                  : "border-t-2 border-t-transparent bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:bg-[var(--ide-surface)] hover:text-[var(--ide-fg)]"
+              }`}
+            >
+              <FileIcon ext={meta.ext} />
+              <span className="max-w-[140px] truncate sm:max-w-none">
+                {meta.folder ? `${meta.folder}/${meta.name}` : meta.name}
+              </span>
+              {openTabs.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => closeTab(tabId, e)}
+                  className="ml-0.5 p-0.5 text-[var(--ide-fg-subtle)] opacity-75 hover:bg-[var(--ide-surface-hover)] hover:text-[var(--ide-fg)] hover:opacity-100"
+                  aria-label={`Close ${meta.name}`}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Breadcrumb Bar + Preview / Code Segmented Toggle */}
+      <div className="flex h-11 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--ide-border)] bg-[var(--ide-editor)] px-3 sm:h-10 sm:gap-3 sm:px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-[12px] text-[var(--ide-fg-subtle)]">
+          <span className="hidden shrink-0 sm:inline">{workspaceHandle}</span>
+          <span className="hidden shrink-0 sm:inline">/</span>
+          {activeMeta.folder && (
+            <>
+              <span className="shrink-0">{activeMeta.folder}</span>
+              <span className="shrink-0">/</span>
+            </>
+          )}
+          <span className="truncate text-[var(--ide-fg)]">
+            {activeMeta.name}
+          </span>
+        </div>
+
+        <SegmentedControl
+          value={viewMode}
+          onValueChange={(v) => setViewMode(v as "preview" | "code")}
+          aria-label="Editor view mode"
+          className="inline-flex shrink-0 items-center gap-0.5 border border-[var(--ide-border-strong)] bg-[var(--ide-chrome)] p-0.5 font-mono text-[12px]"
+        >
+          <SegmentedControlItem
+            value="preview"
+            className={`inline-flex h-7 cursor-pointer items-center gap-1.5 px-2.5 transition-colors sm:px-3 ${
+              viewMode === "preview"
+                ? "bg-[var(--ide-surface-hover)] text-[var(--ide-fg)]"
+                : "text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
+            }`}
+          >
+            <Eye size={14} />
+            <span>Preview</span>
+          </SegmentedControlItem>
+          <SegmentedControlItem
+            value="code"
+            className={`inline-flex h-7 cursor-pointer items-center gap-1.5 px-2.5 transition-colors sm:px-3 ${
+              viewMode === "code"
+                ? "bg-[var(--ide-surface-hover)] text-[var(--ide-fg)]"
+                : "text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
+            }`}
+          >
+            <Code size={14} />
+            <span>Code</span>
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+
+      {/* Main Editor + Optional Resizable Terminal */}
+      <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-hidden">
+        {terminalOpen ? (
+          <Resizable
+            orientation="vertical"
+            className="flex h-full w-full min-w-0 flex-col overflow-hidden"
+          >
+            <ResizablePanel
+              id="editor-pane"
+              defaultSize={68}
+              minSize={30}
+              className="min-h-0 min-w-0 overflow-hidden"
+            >
+              {viewMode === "preview" ? (
+                <div className="h-full w-full overflow-y-auto overflow-x-hidden">
+                  <PreviewView
+                    fileId={activeFile}
+                    data={data}
+                    onOpenFile={openFile}
+                  />
+                </div>
+              ) : (
+                <CodeView code={codeSource} />
+              )}
+            </ResizablePanel>
+
+            <ResizableHandle
+              aria-label="Resize terminal"
+              className="h-px shrink-0 cursor-row-resize"
+            />
+
+            <ResizablePanel
+              id="terminal-pane"
+              defaultSize={32}
+              minSize={18}
+              maxSize={65}
+              className="min-h-0 min-w-0 overflow-hidden"
+            >
+              <IdeTerminal
+                data={data}
+                onOpenFile={openFile}
+                onClose={() => setTerminalOpen(false)}
+              />
+            </ResizablePanel>
+          </Resizable>
+        ) : viewMode === "preview" ? (
+          <div className="h-full w-full overflow-y-auto overflow-x-hidden">
+            <PreviewView
+              fileId={activeFile}
+              data={data}
+              onOpenFile={openFile}
+            />
+          </div>
+        ) : (
+          <CodeView code={codeSource} />
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-dvh w-full max-w-full flex-col overflow-hidden bg-[var(--ide-chrome)] text-[var(--ide-fg)]">
+      {/* Top Title Bar */}
+      <header className="flex h-11 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--ide-border)] bg-[var(--ide-chrome)] px-2.5 sm:gap-3 sm:px-3.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)] md:hidden"
+            aria-label="Open file explorer"
+          >
+            <List size={17} />
+          </button>
+
+          <span className="truncate font-mono text-[13px] font-medium text-[var(--ide-fg)]">
+            {workspaceHandle}
+          </span>
+          <span className="hidden shrink-0 font-mono text-[12px] text-[var(--ide-fg-subtle)] sm:inline">
+            — portfolio
+          </span>
+        </div>
+
+        {/* Center Command Palette Trigger (Desktop / Tablet) */}
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="hidden h-8 w-full max-w-sm items-center justify-between gap-2 border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] px-3 font-mono text-[12px] text-[var(--ide-fg-muted)] transition-colors hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)] sm:flex"
+        >
+          <span className="inline-flex items-center gap-2 truncate">
+            <MagnifyingGlass
+              size={14}
+              className="shrink-0 text-[var(--ide-fg-subtle)]"
+            />
+            <span className="truncate">Search files & commands...</span>
+          </span>
+          <kbd className="shrink-0 border border-[var(--ide-border-strong)] bg-[var(--ide-chrome)] px-1.5 py-0.5 text-[10px] text-[var(--ide-fg-muted)]">
+            Ctrl K
+          </kbd>
+        </button>
+
+        {/* Right Controls: Mobile Search + Theme Menu */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)] sm:hidden"
+            aria-label="Search files and commands"
+          >
+            <MagnifyingGlass size={16} />
+          </button>
+
+          <Menu>
+            <MenuTrigger className="inline-flex h-8 items-center gap-1.5 border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] px-2.5 font-mono text-[12px] text-[var(--ide-fg-muted)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)] sm:px-3">
+              <Palette size={15} />
+              <span className="hidden sm:inline">{activeThemeLabel}</span>
+            </MenuTrigger>
+            <MenuContent
+              align="end"
+              sideOffset={6}
+              className="z-50 min-w-[220px] border border-[var(--ide-border-strong)] bg-[var(--ide-editor)] p-1.5 font-mono text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.45)] focus:outline-none"
+            >
+              <MenuRadioGroup
+                value={theme}
+                onValueChange={(val) => setTheme(val as IdeTheme)}
+              >
+                {IDE_THEMES.map((t) => (
+                  <MenuRadioItem
+                    key={t.id}
+                    value={t.id}
+                    label={t.label}
+                    className="flex cursor-pointer items-center justify-between gap-3 px-2.5 py-2 text-[var(--ide-fg-muted)] data-[highlighted]:bg-[var(--ide-surface-hover)] data-[highlighted]:text-[var(--ide-fg)]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span
+                        className="h-3.5 w-3.5 border border-[var(--ide-border-strong)]"
+                        style={{ backgroundColor: t.swatch }}
+                      />
+                      <span>{t.label}</span>
+                    </span>
+                    {theme === t.id && (
+                      <Check size={14} className="text-[var(--ide-accent)]" />
+                    )}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuContent>
+          </Menu>
+        </div>
+      </header>
+
+      {/* Main IDE Body */}
+      <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden">
+        {/* Far-Left Activity Bar (Desktop) */}
+        <aside className="hidden w-11 shrink-0 flex-col items-center justify-between border-r border-[var(--ide-border)] bg-[var(--ide-chrome)] py-2 md:flex">
+          <div className="flex flex-col items-center gap-1">
+            <ActivityButton
+              active={sidebarOpen}
+              label="Toggle Explorer (Ctrl+B)"
+              onClick={() => setSidebarOpen((v) => !v)}
+            >
+              <Files size={18} />
+            </ActivityButton>
+            <ActivityButton
+              active={paletteOpen}
+              label="Command Palette (Ctrl+K)"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <MagnifyingGlass size={18} />
+            </ActivityButton>
+            <ActivityButton
+              active={activeFile.startsWith("projects/")}
+              label="Open Projects"
+              onClick={() => openFile("projects/index.tsx")}
+            >
+              <FolderSimple size={18} />
+            </ActivityButton>
+            <ActivityButton
+              active={terminalOpen}
+              label="Toggle Terminal (Ctrl+`)"
+              onClick={() => setTerminalOpen((v) => !v)}
+            >
+              <TerminalWindow size={18} />
+            </ActivityButton>
+          </div>
+        </aside>
+
+        {/* Desktop Resizable Explorer + Editor */}
+        <div className="hidden min-h-0 min-w-0 flex-1 overflow-hidden md:flex">
+          {sidebarOpen ? (
+            <Resizable
+              orientation="horizontal"
+              className="flex h-full w-full min-w-0 overflow-hidden"
+            >
+              <ResizablePanel
+                id="explorer-sidebar"
+                defaultSize="250px"
+                minSize="185px"
+                maxSize="380px"
+                className="min-h-0 min-w-0 overflow-hidden"
+              >
+                {explorerContent}
+              </ResizablePanel>
+
+              <ResizableHandle
+                aria-label="Resize file explorer"
+                className="w-px shrink-0 cursor-col-resize"
+              />
+
+              <ResizablePanel
+                id="main-editor"
+                minSize={40}
+                className="flex min-h-0 min-w-0 flex-1 overflow-hidden"
+              >
+                {editorAndTerminal}
+              </ResizablePanel>
+            </Resizable>
+          ) : (
+            editorAndTerminal
+          )}
+        </div>
+
+        {/* Mobile Main Area */}
+        <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden md:hidden">
+          {editorAndTerminal}
+        </div>
+      </div>
+
+      {/* Bottom Status Bar */}
+      <footer className="flex h-8 w-full shrink-0 items-center justify-between gap-2 border-t border-[var(--ide-border)] bg-[var(--ide-chrome)] px-3 font-mono text-[12px] text-[var(--ide-fg-muted)] md:h-7 md:px-3.5">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <span className={`h-2 w-2 shrink-0 ${availabilityDot}`} />
+            <span className="truncate text-[var(--ide-fg)]">
+              {data.about?.availabilityStatus ?? "Available"}
+            </span>
+          </span>
+          <span className="hidden shrink-0 items-center gap-1.5 text-[var(--ide-fg-muted)] sm:inline-flex">
+            <GitBranch size={13} />
+            main
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3 text-[var(--ide-fg-muted)] sm:gap-4">
+          <span className="hidden sm:inline">{activeMeta.language}</span>
+          <span className="hidden tabular-nums sm:inline">
+            Ln {lineCount}
+          </span>
+          <button
+            type="button"
+            onClick={() => setTerminalOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 transition-colors hover:text-[var(--ide-fg)] ${
+              terminalOpen ? "text-[var(--ide-accent)]" : ""
+            }`}
+          >
+            <TerminalWindow size={13} />
+            <span>Terminal</span>
+          </button>
+        </div>
+      </footer>
+
+      {/* Mobile Explorer Drawer (UI SDK) */}
+      <Drawer
+        open={mobileDrawerOpen}
+        onOpenChange={setMobileDrawerOpen}
+        side="left"
+      >
+        <DrawerBackdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
+        <DrawerContent className="flex h-dvh w-[min(290px,84vw)] flex-col border-r border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg)] shadow-[0_24px_64px_rgba(0,0,0,0.5)] focus:outline-none">
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-chrome)] px-3.5">
+            <DrawerTitle className="font-mono text-[12px] font-semibold uppercase tracking-wider text-[var(--ide-fg)]">
+              Explorer
+            </DrawerTitle>
+            <DrawerClose
+              className="inline-flex h-8 w-8 items-center justify-center text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
+              aria-label="Close explorer"
+            >
+              <X size={17} />
+            </DrawerClose>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {explorerContent}
+          </div>
+        </DrawerContent>
+      </Drawer>
+
+      {/* Ctrl+K Command Palette (UI SDK) */}
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        data={data}
+        onOpenFile={openFile}
+        onToggleViewMode={() =>
+          setViewMode((v) => (v === "preview" ? "code" : "preview"))
+        }
+        onToggleTerminal={() => setTerminalOpen((v) => !v)}
+      />
+    </div>
+  );
+}
+
+function ActivityButton({
+  active,
+  label,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      className={`relative inline-flex h-9 w-11 items-center justify-center transition-colors ${
+        active
+          ? "text-[var(--ide-fg)] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:bg-[var(--ide-accent)]"
+          : "text-[var(--ide-fg-subtle)] hover:text-[var(--ide-fg)]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ExplorerRow({
+  active,
+  ext,
+  label,
+  indent,
+  onClick,
+}: {
+  active: boolean;
+  ext: string;
+  label: string;
+  indent?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full items-center gap-2 py-2.5 pr-3 text-left transition-colors md:py-1.5 ${
+        indent ? "pl-8" : "pl-4"
+      } ${
+        active
+          ? "bg-[var(--ide-active-line)] text-[var(--ide-fg)]"
+          : "text-[var(--ide-fg-muted)] hover:bg-[var(--ide-surface)] hover:text-[var(--ide-fg)]"
+      }`}
+    >
+      <FileIcon ext={ext} />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+function FileIcon({ ext }: { ext: string }) {
+  switch (ext) {
+    case "tsx":
+      return <FileTsx size={14} className="shrink-0 text-[var(--syn-type)]" />;
+    case "ts":
+      return <FileTs size={14} className="shrink-0 text-[var(--syn-prop)]" />;
+    case "json":
+      return (
+        <BracketsCurly size={14} className="shrink-0 text-[var(--ide-amber)]" />
+      );
+    default:
+      return (
+        <FileText size={14} className="shrink-0 text-[var(--ide-fg-muted)]" />
+      );
+  }
+}

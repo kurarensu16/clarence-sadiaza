@@ -1,0 +1,253 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   IDE Theme Tokens — Flat layered surfaces, crisp contrast, 1px borders.
+   ========================================================================== */
+
+:root,
+[data-theme="carbon-dark"] {
+  color-scheme: dark;
+
+  /* Surface hierarchy (clear step from chrome -> sidebar -> editor -> elevated) */
+  --ide-chrome: #090a0d;
+  --ide-sidebar: #101218;
+  --ide-editor: #151820;
+  --ide-surface: #1d222d;
+  --ide-surface-hover: #262d3b;
+  --ide-active-line: #1f2533;
+
+  /* Borders (crisp hairline contrast) */
+  --ide-border: #2c3240;
+  --ide-border-strong: #414a5e;
+
+  /* Text hierarchy (higher legibility) */
+  --ide-fg: #f3f5f9;
+  --ide-fg-muted: #b8c1d1;
+  --ide-fg-subtle: #8792a6;
+
+  /* Accent & semantic */
+  --ide-accent: #6aa8ff;
+  --ide-accent-subtle: rgba(106, 168, 255, 0.15);
+  --ide-accent-fg: #080d16;
+  --ide-green: #53d699;
+  --ide-amber: #ebbc60;
+  --ide-red: #ef747d;
+
+  /* Syntax highlighting */
+  --syn-keyword: #d294ce;
+  --syn-string: #96d685;
+  --syn-type: #62c7d4;
+  --syn-number: #e0a770;
+  --syn-prop: #85b0ff;
+  --syn-comment: #768196;
+  --syn-punct: #959fb3;
+
+  /* UI SDK token bridge */
+  --ui-background: var(--ide-editor);
+  --ui-foreground: var(--ide-fg);
+  --ui-muted: var(--ide-surface);
+  --ui-muted-foreground: var(--ide-fg-muted);
+  --ui-border: var(--ide-border);
+  --ui-input: var(--ide-border-strong);
+  --ui-primary: var(--ide-fg);
+  --ui-primary-foreground: var(--ide-chrome);
+  --ui-destructive: var(--ide-red);
+  --ui-ring: var(--ide-accent-subtle);
+  --ui-ring-border: var(--ide-accent);
+  --ui-overlay: rgba(5, 6, 9, 0.78);
+  --ui-radius: 0px;
+  --ui-font-size: 0.9375rem;
+}
+
+[data-theme="tokyo-night"] {
+  color-scheme: dark;
+
+  --ide-chrome: #0f1018;
+  --ide-sidebar: #141622;
+  --ide-editor: #1a1c2b;
+  --ide-surface: #23263a;
+  --ide-surface-hover: #2d314a;
+  --ide-active-line: #252940;
+
+  --ide-border: #323750;
+  --ide-border-strong: #495073;
+
+  --ide-fg: #e2e7fb;
+  --ide-fg-muted: #adb7db;
+  --ide-fg-subtle: #7f8ab3;
+
+  --ide-accent: #82aaff;
+  --ide-accent-subtle: rgba(130, 170, 255, 0.16);
+  --ide-accent-fg: #0e1018;
+  --ide-green: #7ce3d3;
+  --ide-amber: #ebb86e;
+  --ide-red: #ff7e96;
+
+  --syn-keyword: #c5a6ff;
+  --syn-string: #aad875;
+  --syn-type: #39d0eb;
+  --syn-number: #ffa870;
+  --syn-prop: #86b0ff;
+  --syn-comment: #727ca8;
+  --syn-punct: #929cc4;
+
+  --ui-background: var(--ide-editor);
+  --ui-foreground: var(--ide-fg);
+  --ui-muted: var(--ide-surface);
+  --ui-muted-foreground: var(--ide-fg-muted);
+  --ui-border: var(--ide-border);
+  --ui-input: var(--ide-border-strong);
+  --ui-primary: var(--ide-fg);
+  --ui-primary-foreground: var(--ide-chrome);
+  --ui-destructive: var(--ide-red);
+  --ui-ring: var(--ide-accent-subtle);
+  --ui-ring-border: var(--ide-accent);
+  --ui-overlay: rgba(9, 10, 18, 0.78);
+  --ui-radius: 0px;
+  --ui-font-size: 0.9375rem;
+}
+
+[data-theme="paper-light"] {
+  color-scheme: light;
+
+  --ide-chrome: #e6e9ef;
+  --ide-sidebar: #f2f4f7;
+  --ide-editor: #ffffff;
+  --ide-surface: #eef0f5;
+  --ide-surface-hover: #e2e6ee;
+  --ide-active-line: #ebf0f8;
+
+  --ide-border: #cfd5df;
+  --ide-border-strong: #aeb7c6;
+
+  --ide-fg: #0d1016;
+  --ide-fg-muted: #3b424f;
+  --ide-fg-subtle: #5f6878;
+
+  --ide-accent: #1756cc;
+  --ide-accent-subtle: rgba(23, 86, 204, 0.11);
+  --ide-accent-fg: #ffffff;
+  --ide-green: #127041;
+  --ide-amber: #995f00;
+  --ide-red: #bf2c34;
+
+  --syn-keyword: #773fd6;
+  --syn-string: #0e5925;
+  --syn-type: #04499e;
+  --syn-number: #8c3400;
+  --syn-prop: #085ec4;
+  --syn-comment: #5b6472;
+  --syn-punct: #4b5360;
+
+  --ui-background: var(--ide-editor);
+  --ui-foreground: var(--ide-fg);
+  --ui-muted: var(--ide-surface);
+  --ui-muted-foreground: var(--ide-fg-muted);
+  --ui-border: var(--ide-border);
+  --ui-input: var(--ide-border-strong);
+  --ui-primary: var(--ide-fg);
+  --ui-primary-foreground: var(--ide-editor);
+  --ui-destructive: var(--ide-red);
+  --ui-ring: var(--ide-accent-subtle);
+  --ui-ring-border: var(--ide-accent);
+  --ui-overlay: rgba(13, 16, 22, 0.5);
+  --ui-radius: 0px;
+  --ui-font-size: 0.9375rem;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body {
+  background-color: var(--ide-chrome);
+  color: var(--ide-fg);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Override ui-sdk global link underline so IDE navigation stays crisp */
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* Crisp custom scrollbars for IDE panes */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ide-border-strong);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ide-fg-subtle);
+}
+
+/* Headless UI SDK structural rules (no opinionated widths or paddings) */
+[data-slot][hidden]:not([hidden="until-found"]) {
+  display: none !important;
+}
+
+[data-slot="visually-hidden"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-slot="drawer-viewport"] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  pointer-events: none;
+}
+
+[data-slot="drawer-content"] {
+  pointer-events: auto;
+}
+
+/* Resizable handle styling with comfortable drag hit-target */
+[data-slot="resizable-handle"] {
+  position: relative;
+  z-index: 10;
+  background: var(--ide-border);
+  transition: background-color 120ms ease;
+  touch-action: none;
+}
+
+[data-slot="resizable-handle"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+
+[data-slot="resizable-handle"][aria-orientation="horizontal"]::before {
+  inset: -4px 0;
+}
+
+[data-slot="resizable-handle"]:hover,
+[data-slot="resizable-handle"][data-dragging],
+[data-slot="resizable-handle"]:focus-visible {
+  background: var(--ide-accent);
+  outline: none;
+}
+
+/* Command search match highlight */
+[data-slot="command-item-text"] mark {
+  background: var(--ide-accent-subtle);
+  color: var(--ide-accent);
+  font-weight: 600;
+}

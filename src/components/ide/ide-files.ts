@@ -1,0 +1,268 @@
+import {
+  formatProjectDate,
+  sortProjectsNewestFirst,
+  type PublicPortfolioData,
+  type ProjectData,
+} from "@/lib/portfolio-types";
+
+export type CoreFileId =
+  | "about.tsx"
+  | "experience.json"
+  | "stack.config.ts"
+  | "projects/index.tsx"
+  | "certifications.md"
+  | "contact.ts";
+
+export type IdeFileId = CoreFileId | `projects/${string}.mdx`;
+
+export interface IdeFileMeta {
+  id: IdeFileId;
+  name: string;
+  folder?: string;
+  language: "TypeScript React" | "JSON" | "TypeScript" | "Markdown";
+  ext: "tsx" | "json" | "ts" | "md" | "mdx";
+}
+
+export const CORE_FILES: IdeFileMeta[] = [
+  {
+    id: "about.tsx",
+    name: "about.tsx",
+    language: "TypeScript React",
+    ext: "tsx",
+  },
+  {
+    id: "experience.json",
+    name: "experience.json",
+    language: "JSON",
+    ext: "json",
+  },
+  {
+    id: "stack.config.ts",
+    name: "stack.config.ts",
+    language: "TypeScript",
+    ext: "ts",
+  },
+  {
+    id: "projects/index.tsx",
+    name: "index.tsx",
+    folder: "projects",
+    language: "TypeScript React",
+    ext: "tsx",
+  },
+  {
+    id: "certifications.md",
+    name: "certifications.md",
+    language: "Markdown",
+    ext: "md",
+  },
+  {
+    id: "contact.ts",
+    name: "contact.ts",
+    language: "TypeScript",
+    ext: "ts",
+  },
+];
+
+export function getFileMeta(
+  id: IdeFileId,
+  projects: ProjectData[]
+): IdeFileMeta {
+  const core = CORE_FILES.find((f) => f.id === id);
+  if (core) return core;
+
+  if (id.startsWith("projects/") && id.endsWith(".mdx")) {
+    const slug = id.slice("projects/".length, -".mdx".length);
+    const project = projects.find((p) => p.slug === slug);
+    return {
+      id,
+      name: `${project?.slug ?? slug}.mdx`,
+      folder: "projects",
+      language: "Markdown",
+      ext: "mdx",
+    };
+  }
+
+  return CORE_FILES[0];
+}
+
+export function generateCodeSource(
+  id: IdeFileId,
+  data: PublicPortfolioData
+): string {
+  switch (id) {
+    case "about.tsx": {
+      const a = data.about;
+      return [
+        `// portfolio/about.tsx`,
+        `export interface EngineerProfile {`,
+        `  name: string;`,
+        `  headline: string;`,
+        `  location: string;`,
+        `  availability: string;`,
+        `  tagline: string;`,
+        `  highlights: Record<string, string>;`,
+        `}`,
+        ``,
+        `export const profile: EngineerProfile = {`,
+        `  name: ${JSON.stringify(a?.fullName ?? "Clarence Sadiaza")},`,
+        `  headline: ${JSON.stringify(a?.headline ?? "Software Engineer")},`,
+        `  location: ${JSON.stringify(a?.location ?? "")},`,
+        `  availability: ${JSON.stringify(a?.availabilityStatus ?? "Available")},`,
+        `  tagline: ${JSON.stringify(a?.tagline ?? "")},`,
+        `  highlights: {`,
+        ...(a?.highlights ?? []).map(
+          (h) => `    ${JSON.stringify(h.label)}: ${JSON.stringify(h.value)},`
+        ),
+        `  },`,
+        `};`,
+        ``,
+        `/*`,
+        ...(a?.bio ?? "").split("\n").map((line) => ` * ${line}`),
+        ` */`,
+      ].join("\n");
+    }
+
+    case "experience.json": {
+      const clean = data.experiences.map((e) => ({
+        role: e.role,
+        company: e.company,
+        type: e.employmentType,
+        location: e.location,
+        period: `${e.startDate} -> ${e.isCurrent ? "Present" : e.endDate ?? ""}`,
+        summary: e.summary,
+        highlights: e.highlights,
+        stack: e.techStack,
+      }));
+      return JSON.stringify({ experience: clean }, null, 2);
+    }
+
+    case "stack.config.ts": {
+      const grouped = new Map<
+        string,
+        Array<{ name: string; level: string; icon?: string }>
+      >();
+      for (const item of data.stackItems) {
+        const list = grouped.get(item.category) ?? [];
+        list.push({
+          name: item.name,
+          level: item.proficiency,
+          icon: item.icon,
+        });
+        grouped.set(item.category, list);
+      }
+
+      const lines = [
+        `// portfolio/stack.config.ts`,
+        `import type { StackConfig } from "./types";`,
+        ``,
+        `export const stackConfig: StackConfig = {`,
+      ];
+      for (const [category, items] of grouped.entries()) {
+        lines.push(`  ${JSON.stringify(category)}: [`);
+        for (const item of items) {
+          lines.push(
+            `    { name: ${JSON.stringify(item.name)}, proficiency: ${JSON.stringify(item.level)}${item.icon ? `, icon: ${JSON.stringify(item.icon)}` : ""} },`
+          );
+        }
+        lines.push(`  ],`);
+      }
+      lines.push(`};`, ``, `export default stackConfig;`);
+      return lines.join("\n");
+    }
+
+    case "projects/index.tsx": {
+      const sorted = sortProjectsNewestFirst(data.projects);
+      const clean = sorted.map((p) => ({
+        title: p.title,
+        slug: p.slug,
+        date: p.projectDate ? formatProjectDate(p.projectDate) : null,
+        status: p.status,
+        featured: p.featured,
+        summary: p.shortDescription,
+        images: (p.coverUrl ? 1 : 0) + (p.gallery?.length ?? 0),
+        stack: p.techStack,
+        live: p.liveUrl ?? null,
+        repo: p.repoUrl ?? null,
+      }));
+      return [
+        `// portfolio/projects/index.tsx (sorted recent -> previous)`,
+        `export const projects = ${JSON.stringify(clean, null, 2)} as const;`,
+        ``,
+        `export const featuredProjects = projects.filter((p) => p.featured);`,
+      ].join("\n");
+    }
+
+    case "certifications.md": {
+      const lines = [`# Certifications`, ``];
+      if (data.certifications.length === 0) {
+        lines.push(`_No certifications published yet._`);
+      } else {
+        for (const c of data.certifications) {
+          lines.push(`## ${c.title}`);
+          lines.push(`- **Issuer:** ${c.issuer}`);
+          lines.push(
+            `- **Issued:** ${c.issueDate}${c.expiryDate ? ` (Expires ${c.expiryDate})` : ""}`
+          );
+          if (c.credentialId) {
+            lines.push(`- **Credential ID:** \`${c.credentialId}\``);
+          }
+          if (c.credentialUrl) {
+            lines.push(`- **Verify:** ${c.credentialUrl}`);
+          }
+          lines.push(``);
+        }
+      }
+      return lines.join("\n");
+    }
+
+    case "contact.ts": {
+      const c = data.contact;
+      return [
+        `// portfolio/contact.ts`,
+        `export const contact = {`,
+        `  email: ${JSON.stringify(c?.email ?? "")},`,
+        `  location: ${JSON.stringify(c?.location ?? "")},`,
+        `  timezone: ${JSON.stringify(c?.timezone ?? "")},`,
+        `  note: ${JSON.stringify(c?.availabilityNote ?? "")},`,
+        `  socials: [`,
+        ...(c?.socials ?? []).map(
+          (s) =>
+            `    { label: ${JSON.stringify(s.label)}, handle: ${JSON.stringify(s.handle)}, url: ${JSON.stringify(s.url)} },`
+        ),
+        `  ],`,
+        `} as const;`,
+      ].join("\n");
+    }
+
+    default: {
+      if (id.startsWith("projects/") && id.endsWith(".mdx")) {
+        const slug = id.slice("projects/".length, -".mdx".length);
+        const p = data.projects.find((item) => item.slug === slug);
+        if (!p) return `// Project "${slug}" not found.`;
+        return [
+          `---`,
+          `title: ${JSON.stringify(p.title)}`,
+          `slug: ${JSON.stringify(p.slug)}`,
+          p.projectDate
+            ? `date: ${JSON.stringify(formatProjectDate(p.projectDate))}`
+            : null,
+          `status: ${JSON.stringify(p.status)}`,
+          `featured: ${p.featured}`,
+          `stack: [${p.techStack.map((t) => JSON.stringify(t)).join(", ")}]`,
+          p.liveUrl ? `live: ${JSON.stringify(p.liveUrl)}` : null,
+          p.repoUrl ? `repo: ${JSON.stringify(p.repoUrl)}` : null,
+          `---`,
+          ``,
+          `# ${p.title}`,
+          ``,
+          p.shortDescription,
+          ``,
+          p.fullDescription,
+        ]
+          .filter((l) => l !== null)
+          .join("\n");
+      }
+      return "";
+    }
+  }
+}
