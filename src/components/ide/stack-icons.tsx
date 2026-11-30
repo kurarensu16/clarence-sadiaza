@@ -17,7 +17,6 @@ import {
   Globe,
   Lightning,
   Plugs,
-  FileCode,
   PaintBrush,
   DeviceMobile,
   Package,
@@ -55,6 +54,14 @@ export const STACK_ICON_OPTIONS: StackIconOption[] = [
   { id: "aws", label: "AWS / Cloud", group: "Tech" },
   { id: "figma", label: "Figma", group: "Tech" },
   { id: "vite", label: "Vite", group: "Tech" },
+  // AI & Coding Tools
+  { id: "vscode", label: "VS Code", group: "Tech" },
+  { id: "antigravity", label: "Antigravity", group: "Tech" },
+  { id: "claude", label: "Claude", group: "Tech" },
+  { id: "codex", label: "Codex", group: "Tech" },
+  { id: "cursor", label: "Cursor", group: "Tech" },
+  { id: "gemini", label: "Gemini", group: "Tech" },
+  { id: "copilot", label: "Copilot", group: "Tech" },
   // General Phosphor icons
   { id: "code", label: "Code", group: "General" },
   { id: "database", label: "Database", group: "General" },
@@ -105,6 +112,15 @@ export function inferStackIconId(name: string, explicitIcon?: string): string {
     return "aws";
   if (n.includes("figma")) return "figma";
   if (n.includes("vite")) return "vite";
+  if (n.includes("vs code") || n.includes("vscode") || n.includes("visual studio"))
+    return "vscode";
+  if (n.includes("antigravity")) return "antigravity";
+  if (n.includes("claude") || n.includes("anthropic")) return "claude";
+  if (n.includes("codex") || n.includes("openai") || n.includes("chatgpt"))
+    return "codex";
+  if (n.includes("cursor")) return "cursor";
+  if (n.includes("gemini")) return "gemini";
+  if (n.includes("copilot")) return "copilot";
   if (n.includes("linux") || n.includes("bash") || n.includes("shell"))
     return "terminal";
   if (n.includes("flutter") || n.includes("swift") || n.includes("kotlin") || n.includes("android") || n.includes("ios"))
@@ -261,7 +277,7 @@ export function StackIcon({
     case "go":
       return <MonoBadgeGlyph text="GO" accentClass="text-[var(--syn-type)]" />;
     case "html":
-      return <FileCode size={size} className="shrink-0 text-[var(--syn-number)]" />;
+      return <Code size={size} className="shrink-0 text-[var(--syn-number)]" />;
     case "prisma":
       return <StackPhosphor size={size} className="shrink-0 text-[var(--ide-fg)]" />;
     case "graphql":
@@ -278,6 +294,134 @@ export function StackIcon({
       return <PaintBrush size={size} className="shrink-0 text-[var(--syn-keyword)]" />;
     case "vite":
       return <Lightning size={size} className="shrink-0 text-[var(--syn-keyword)]" />;
+    case "vscode":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0 text-[var(--syn-prop)]"
+          aria-hidden="true"
+        >
+          <path d="M17.5 3.5L21 5.2v13.6l-3.5 1.7-9.8-8.5 9.8-8.5z" />
+          <path d="M17.5 3.5v17" />
+          <path d="M3 8.2l4.7 3.8L3 15.8" />
+        </svg>
+      );
+    case "antigravity":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0 text-[var(--ide-accent)]"
+          aria-hidden="true"
+        >
+          <path d="M5 19L12 4l7 15" />
+          <path d="M8.5 13.5c2.2-1.2 4.8-1.2 7 0" />
+        </svg>
+      );
+    case "claude":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          className="shrink-0 text-[var(--syn-number)]"
+          aria-hidden="true"
+        >
+          <path d="M12 3.5v17" />
+          <path d="M3.5 12h17" />
+          <path d="M6 6l12 12" />
+          <path d="M18 6L6 18" />
+        </svg>
+      );
+    case "codex":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0 text-[var(--ide-green)]"
+          aria-hidden="true"
+        >
+          <polygon points="12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5 12 3" />
+          <path d="M9 10l2.5 2L9 14" />
+          <path d="M13 14h2.5" />
+        </svg>
+      );
+    case "cursor":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0 text-[var(--ide-fg)]"
+          aria-hidden="true"
+        >
+          <path d="M5 4l14 7.5-6.2 1.8L11 19.5 5 4z" />
+        </svg>
+      );
+    case "gemini":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+          className="shrink-0 text-[var(--ide-accent)]"
+          aria-hidden="true"
+        >
+          <path d="M12 3c.7 5.2 3.8 8.3 9 9-5.2.7-8.3 3.8-9 9-.7-5.2-3.8-8.3-9-9 5.2-.7 8.3-3.8 9-9z" />
+        </svg>
+      );
+    case "copilot":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0 text-[var(--syn-type)]"
+          aria-hidden="true"
+        >
+          <rect x="3.5" y="7.5" width="17" height="10" rx="2" />
+          <path d="M8.5 12.5h.01" />
+          <path d="M15.5 12.5h.01" />
+          <path d="M8 7.5V6a4 4 0 0 1 8 0v1.5" />
+        </svg>
+      );
     case "terminal":
       return <TerminalWindow size={size} className="shrink-0 text-[var(--ide-fg-muted)]" />;
     case "cpu":

@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as cms from "../cms.js";
 import type * as portfolio from "../portfolio.js";
+import type * as rag from "../rag.js";
 import type * as users from "../users.js";
 
 import type {
@@ -23,6 +24,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   cms: typeof cms;
   portfolio: typeof portfolio;
+  rag: typeof rag;
   users: typeof users;
 }>;
 

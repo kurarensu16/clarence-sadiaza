@@ -89,6 +89,15 @@ export interface ContactData {
   }>;
 }
 
+export interface KnowledgeDocData {
+  _id: string;
+  title: string;
+  category: string;
+  content: string;
+  published: boolean;
+  updatedAt: number;
+}
+
 export interface PublicPortfolioData {
   about: AboutData | null;
   experiences: ExperienceData[];

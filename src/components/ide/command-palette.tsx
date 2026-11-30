@@ -28,6 +28,7 @@ import {
   Code,
   ArrowElbowDownLeft,
   Check,
+  ChatCircleText,
 } from "@phosphor-icons/react";
 import {
   formatProjectDate,
@@ -48,6 +49,7 @@ export function CommandPalette({
   onOpenFile,
   onToggleViewMode,
   onToggleTerminal,
+  onToggleChat,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,6 +57,7 @@ export function CommandPalette({
   onOpenFile: (id: IdeFileId) => void;
   onToggleViewMode: () => void;
   onToggleTerminal: () => void;
+  onToggleChat: () => void;
 }) {
   const { theme, setTheme } = useIdeTheme();
   const sortedProjects = sortProjectsNewestFirst(data.projects);
@@ -70,6 +73,8 @@ export function CommandPalette({
       onToggleViewMode();
     } else if (value === "action:toggle-terminal") {
       onToggleTerminal();
+    } else if (value === "action:toggle-chat") {
+      onToggleChat();
     }
   };
 
@@ -217,6 +222,23 @@ export function CommandPalette({
                 </span>
                 <kbd className="hidden shrink-0 border border-[var(--ide-border)] bg-[var(--ide-chrome)] px-1.5 py-0.5 text-[11px] text-[var(--ide-fg-subtle)] sm:inline-block">
                   Ctrl `
+                </kbd>
+              </CommandItem>
+              <CommandItem
+                value="action:toggle-chat"
+                label="Toggle AI Assistant Panel"
+                className="group flex w-full cursor-pointer items-center justify-between gap-3 border-l-2 border-l-transparent px-3 py-2.5 font-mono text-[13px] text-[var(--ide-fg-muted)] transition-colors data-[highlighted]:border-l-[var(--ide-accent)] data-[highlighted]:bg-[var(--ide-surface-hover)] data-[highlighted]:text-[var(--ide-fg)]"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center border border-[var(--ide-border)] bg-[var(--ide-sidebar)]">
+                    <ChatCircleText size={14} />
+                  </span>
+                  <CommandItemText className="truncate">
+                    Toggle AI Assistant Panel
+                  </CommandItemText>
+                </span>
+                <kbd className="hidden shrink-0 border border-[var(--ide-border)] bg-[var(--ide-chrome)] px-1.5 py-0.5 text-[11px] text-[var(--ide-fg-subtle)] sm:inline-block">
+                  Ctrl Shift L
                 </kbd>
               </CommandItem>
             </CommandGroup>

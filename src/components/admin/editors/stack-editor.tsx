@@ -41,6 +41,8 @@ const DEFAULT_CATEGORIES = [
   "Backend",
   "Database",
   "Tools & Infra",
+  "AI Tools",
+  "Dev Tools",
 ];
 
 const EMPTY_FORM = {

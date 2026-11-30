@@ -67,7 +67,7 @@ export default defineSchema({
     slug: v.string(),
     shortDescription: v.string(),
     fullDescription: v.string(),
-    projectDate: v.optional(v.string()), // YYYY-MM format for chronological sorting
+    projectDate: v.optional(v.string()), // YYYY-MM-DD or YYYY-MM
     coverStorageId: v.optional(v.id("_storage")),
     galleryStorageIds: v.optional(v.array(v.id("_storage"))),
     techStack: v.array(v.string()),
@@ -112,4 +112,37 @@ export default defineSchema({
     ),
     updatedAt: v.number(),
   }),
+
+  // Extra custom RAG notes managed in /admin (FAQs, architecture notes, preferences)
+  knowledgeDocs: defineTable({
+    title: v.string(),
+    category: v.string(),
+    content: v.string(),
+    published: v.boolean(),
+    updatedAt: v.number(),
+  }).index("by_updated", ["updatedAt"]),
+
+  // Indexed RAG chunks built automatically from published portfolio content + knowledgeDocs
+  knowledgeChunks: defineTable({
+    sourceType: v.union(
+      v.literal("about"),
+      v.literal("experience"),
+      v.literal("stack"),
+      v.literal("project"),
+      v.literal("certification"),
+      v.literal("contact"),
+      v.literal("knowledgeDoc")
+    ),
+    sourceId: v.string(),
+    fileRef: v.optional(v.string()),
+    title: v.string(),
+    content: v.string(),
+    keywords: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_source", ["sourceId"])
+    .searchIndex("search_content", {
+      searchField: "content",
+      filterFields: ["sourceType"],
+    }),
 });

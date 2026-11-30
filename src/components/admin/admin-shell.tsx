@@ -17,6 +17,7 @@ import {
   Database,
   Sun,
   Moon,
+  ChatCircleText,
 } from "@phosphor-icons/react";
 import { api } from "../../../convex/_generated/api";
 import { useIdeTheme } from "@/components/providers/theme-provider";
@@ -28,6 +29,7 @@ import { StackEditor } from "./editors/stack-editor";
 import { ProjectsEditor } from "./editors/projects-editor";
 import { CertificationsEditor } from "./editors/certifications-editor";
 import { ContactEditor } from "./editors/contact-editor";
+import { KnowledgeEditor } from "./editors/knowledge-editor";
 
 type AdminSection =
   | "overview"
@@ -36,7 +38,8 @@ type AdminSection =
   | "stack"
   | "projects"
   | "certifications"
-  | "contact";
+  | "contact"
+  | "knowledge";
 
 const NAV_ITEMS: Array<{
   id: AdminSection;
@@ -51,6 +54,7 @@ const NAV_ITEMS: Array<{
   { id: "projects", label: "Projects", file: "projects/", icon: FolderSimple },
   { id: "certifications", label: "Certifications", file: "certifications.md", icon: Certificate },
   { id: "contact", label: "Contact", file: "contact.ts", icon: AddressBook },
+  { id: "knowledge", label: "RAG Knowledge", file: "rag/index", icon: ChatCircleText },
 ];
 
 export function AdminShell() {
@@ -239,6 +243,13 @@ export function AdminShell() {
                   meta={data.contact?.email ?? "Not set"}
                   onClick={() => setSection("contact")}
                 />
+                <OverviewCard
+                  title="RAG Knowledge"
+                  file="rag/index"
+                  value={`${data.knowledgeDocs.length} notes`}
+                  meta="Auto-synced with portfolio"
+                  onClick={() => setSection("knowledge")}
+                />
               </div>
             </div>
           )}
@@ -253,6 +264,9 @@ export function AdminShell() {
             <CertificationsEditor items={data.certifications} />
           )}
           {section === "contact" && <ContactEditor data={data.contact} />}
+          {section === "knowledge" && (
+            <KnowledgeEditor items={data.knowledgeDocs} />
+          )}
         </main>
       </div>
     </div>

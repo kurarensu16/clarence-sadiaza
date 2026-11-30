@@ -43,6 +43,7 @@ import {
   Code,
   GitBranch,
   Check,
+  ChatCircleText,
 } from "@phosphor-icons/react";
 import {
   sortProjectsNewestFirst,
@@ -63,6 +64,7 @@ import { PreviewView } from "./preview-views";
 import { CodeView } from "./code-view";
 import { IdeTerminal } from "./ide-terminal";
 import { CommandPalette } from "./command-palette";
+import { IdeChatPanel } from "./ide-chat-panel";
 
 export function IdeWorkspace({
   data,
@@ -81,14 +83,25 @@ export function IdeWorkspace({
   const [viewMode, setViewMode] = useState<"preview" | "code">("preview");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const toggleChat = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMobileChatOpen((v) => !v);
+    } else {
+      setChatOpen((v) => !v);
+    }
+  }, []);
 
   const openFile = useCallback((id: IdeFileId) => {
     setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
     setActiveFile(id);
     setMobileDrawerOpen(false);
+    setMobileChatOpen(false);
   }, []);
 
   const closeTab = useCallback(
@@ -124,11 +137,14 @@ export function IdeWorkspace({
       } else if (mod && e.key === "`") {
         e.preventDefault();
         setTerminalOpen((v) => !v);
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        toggleChat();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [toggleChat]);
 
   const activeMeta = useMemo(
     () => getFileMeta(activeFile, data.projects),
@@ -437,7 +453,7 @@ export function IdeWorkspace({
           </kbd>
         </button>
 
-        {/* Right Controls: Mobile Search + Theme Menu */}
+        {/* Right Controls: Mobile Search + Theme Menu + Assistant Toggle */}
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
@@ -484,6 +500,26 @@ export function IdeWorkspace({
               </MenuRadioGroup>
             </MenuContent>
           </Menu>
+
+          <button
+            type="button"
+            onClick={toggleChat}
+            title="Toggle AI Assistant (Ctrl+Shift+L)"
+            aria-label="Toggle AI Assistant"
+            className={`inline-flex h-8 items-center gap-1.5 border px-2.5 font-mono text-[12px] transition-colors sm:px-3 ${
+              chatOpen || mobileChatOpen
+                ? "border-[var(--ide-accent)] bg-[var(--ide-accent-subtle)] text-[var(--ide-fg)]"
+                : "border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)]"
+            }`}
+          >
+            <ChatCircleText
+              size={15}
+              className={
+                chatOpen || mobileChatOpen ? "text-[var(--ide-accent)]" : ""
+              }
+            />
+            <span className="hidden sm:inline">Assistant</span>
+          </button>
         </div>
       </header>
 
@@ -520,38 +556,73 @@ export function IdeWorkspace({
             >
               <TerminalWindow size={18} />
             </ActivityButton>
+            <ActivityButton
+              active={chatOpen}
+              label="Toggle AI Assistant (Ctrl+Shift+L)"
+              onClick={() => setChatOpen((v) => !v)}
+            >
+              <ChatCircleText size={18} />
+            </ActivityButton>
           </div>
         </aside>
 
-        {/* Desktop Resizable Explorer + Editor */}
+        {/* Desktop Resizable Explorer + Editor + Optional Right Assistant */}
         <div className="hidden min-h-0 min-w-0 flex-1 overflow-hidden md:flex">
-          {sidebarOpen ? (
+          {sidebarOpen || chatOpen ? (
             <Resizable
+              key={`${sidebarOpen}-${chatOpen}`}
               orientation="horizontal"
               className="flex h-full w-full min-w-0 overflow-hidden"
             >
-              <ResizablePanel
-                id="explorer-sidebar"
-                defaultSize="250px"
-                minSize="185px"
-                maxSize="380px"
-                className="min-h-0 min-w-0 overflow-hidden"
-              >
-                {explorerContent}
-              </ResizablePanel>
+              {sidebarOpen && (
+                <>
+                  <ResizablePanel
+                    id="explorer-sidebar"
+                    defaultSize="250px"
+                    minSize="185px"
+                    maxSize="380px"
+                    className="min-h-0 min-w-0 overflow-hidden"
+                  >
+                    {explorerContent}
+                  </ResizablePanel>
 
-              <ResizableHandle
-                aria-label="Resize file explorer"
-                className="w-px shrink-0 cursor-col-resize"
-              />
+                  <ResizableHandle
+                    aria-label="Resize file explorer"
+                    className="w-px shrink-0 cursor-col-resize"
+                  />
+                </>
+              )}
 
               <ResizablePanel
                 id="main-editor"
-                minSize={40}
+                minSize={35}
                 className="flex min-h-0 min-w-0 flex-1 overflow-hidden"
               >
                 {editorAndTerminal}
               </ResizablePanel>
+
+              {chatOpen && (
+                <>
+                  <ResizableHandle
+                    aria-label="Resize assistant panel"
+                    className="w-px shrink-0 cursor-col-resize"
+                  />
+
+                  <ResizablePanel
+                    id="assistant-sidebar"
+                    defaultSize="350px"
+                    minSize="280px"
+                    maxSize="480px"
+                    className="min-h-0 min-w-0 overflow-hidden"
+                  >
+                    <IdeChatPanel
+                      ownerName={data.about?.fullName ?? "Clarence Sadiaza"}
+                      onOpenFile={openFile}
+                      onClose={() => setChatOpen(false)}
+                    />
+                  </ResizablePanel>
+                </>
+              )}
             </Resizable>
           ) : (
             editorAndTerminal
@@ -622,6 +693,37 @@ export function IdeWorkspace({
         </DrawerContent>
       </Drawer>
 
+      {/* Mobile Right Assistant Drawer (UI SDK) */}
+      <Drawer
+        open={mobileChatOpen}
+        onOpenChange={setMobileChatOpen}
+        side="right"
+      >
+        <DrawerBackdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
+        <DrawerContent className="ml-auto flex h-dvh w-[min(370px,92vw)] flex-col border-l border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg)] shadow-[0_24px_64px_rgba(0,0,0,0.5)] focus:outline-none">
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-chrome)] px-3.5">
+            <DrawerTitle className="flex items-center gap-2 font-mono text-[12px] font-semibold uppercase tracking-wider text-[var(--ide-fg)]">
+              <ChatCircleText size={15} className="text-[var(--ide-accent)]" />
+              <span>Assistant</span>
+            </DrawerTitle>
+            <DrawerClose
+              className="inline-flex h-8 w-8 items-center justify-center text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
+              aria-label="Close assistant"
+            >
+              <X size={17} />
+            </DrawerClose>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <IdeChatPanel
+              ownerName={data.about?.fullName ?? "Clarence Sadiaza"}
+              onOpenFile={openFile}
+              onClose={() => setMobileChatOpen(false)}
+              hideHeader
+            />
+          </div>
+        </DrawerContent>
+      </Drawer>
+
       {/* Ctrl+K Command Palette (UI SDK) */}
       <CommandPalette
         open={paletteOpen}
@@ -632,6 +734,7 @@ export function IdeWorkspace({
           setViewMode((v) => (v === "preview" ? "code" : "preview"))
         }
         onToggleTerminal={() => setTerminalOpen((v) => !v)}
+        onToggleChat={toggleChat}
       />
     </div>
   );

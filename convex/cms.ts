@@ -1,6 +1,11 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { requireAdmin } from "./users";
+
+async function scheduleRagSync(ctx: MutationCtx) {
+  await ctx.scheduler.runAfter(0, internal.rag.rebuildAllInternal, {});
+}
 
 function normalizeSortDate(value?: string): string {
   if (!value) return "";
@@ -100,6 +105,10 @@ export const getAdminDashboard = query({
 
     const contact = await ctx.db.query("contact").first();
 
+    const knowledgeDocs = (
+      await ctx.db.query("knowledgeDocs").withIndex("by_updated").collect()
+    ).reverse();
+
     return {
       about,
       experiences,
@@ -107,6 +116,7 @@ export const getAdminDashboard = query({
       projects,
       certifications,
       contact: contact ?? null,
+      knowledgeDocs,
     };
   },
 });
@@ -186,11 +196,11 @@ export const upsertAbout = mutation({
       updatedAt: Date.now(),
     };
 
-    if (existing) {
-      await ctx.db.patch(existing._id, payload);
-      return existing._id;
-    }
-    return await ctx.db.insert("about", payload);
+    const id = existing
+      ? (await ctx.db.patch(existing._id, payload), existing._id)
+      : await ctx.db.insert("about", payload);
+    await scheduleRagSync(ctx);
+    return id;
   },
 });
 
@@ -216,10 +226,12 @@ export const createExperience = mutation({
     await requireAdmin(ctx);
     const existing = await ctx.db.query("experiences").collect();
     const maxOrder = existing.reduce((m, item) => Math.max(m, item.order), -1);
-    return await ctx.db.insert("experiences", {
+    const id = await ctx.db.insert("experiences", {
       ...args,
       order: maxOrder + 1,
     });
+    await scheduleRagSync(ctx);
+    return id;
   },
 });
 
@@ -241,6 +253,7 @@ export const updateExperience = mutation({
   handler: async (ctx, { id, ...fields }) => {
     await requireAdmin(ctx);
     await ctx.db.patch(id, fields);
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -249,6 +262,7 @@ export const deleteExperience = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     await ctx.db.delete(args.id);
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -282,10 +296,12 @@ export const createStackItem = mutation({
     await requireAdmin(ctx);
     const existing = await ctx.db.query("stackItems").collect();
     const maxOrder = existing.reduce((m, item) => Math.max(m, item.order), -1);
-    return await ctx.db.insert("stackItems", {
+    const id = await ctx.db.insert("stackItems", {
       ...args,
       order: maxOrder + 1,
     });
+    await scheduleRagSync(ctx);
+    return id;
   },
 });
 
@@ -305,6 +321,7 @@ export const updateStackItem = mutation({
   handler: async (ctx, { id, ...fields }) => {
     await requireAdmin(ctx);
     await ctx.db.patch(id, fields);
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -313,6 +330,7 @@ export const deleteStackItem = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     await ctx.db.delete(args.id);
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -354,10 +372,12 @@ export const createProject = mutation({
     await requireAdmin(ctx);
     const existing = await ctx.db.query("projects").collect();
     const maxOrder = existing.reduce((m, item) => Math.max(m, item.order), -1);
-    return await ctx.db.insert("projects", {
+    const id = await ctx.db.insert("projects", {
       ...args,
       order: maxOrder + 1,
     });
+    await scheduleRagSync(ctx);
+    return id;
   },
 });
 
@@ -403,6 +423,7 @@ export const updateProject = mutation({
           ? galleryStorageIds
           : existing.galleryStorageIds,
     });
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -411,6 +432,7 @@ export const deleteProject = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     await ctx.db.delete(args.id);
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -443,10 +465,12 @@ export const createCertification = mutation({
     await requireAdmin(ctx);
     const existing = await ctx.db.query("certifications").collect();
     const maxOrder = existing.reduce((m, item) => Math.max(m, item.order), -1);
-    return await ctx.db.insert("certifications", {
+    const id = await ctx.db.insert("certifications", {
       ...args,
       order: maxOrder + 1,
     });
+    await scheduleRagSync(ctx);
+    return id;
   },
 });
 
@@ -476,6 +500,7 @@ export const updateCertification = mutation({
       ...fields,
       badgeStorageId: nextBadge,
     });
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -484,6 +509,7 @@ export const deleteCertification = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     await ctx.db.delete(args.id);
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -523,11 +549,57 @@ export const upsertContact = mutation({
       ...args,
       updatedAt: Date.now(),
     };
-    if (existing) {
-      await ctx.db.patch(existing._id, payload);
-      return existing._id;
-    }
-    return await ctx.db.insert("contact", payload);
+    const id = existing
+      ? (await ctx.db.patch(existing._id, payload), existing._id)
+      : await ctx.db.insert("contact", payload);
+    await scheduleRagSync(ctx);
+    return id;
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Knowledge Docs (Extra RAG Context)
+// ---------------------------------------------------------------------------
+
+export const createKnowledgeDoc = mutation({
+  args: {
+    title: v.string(),
+    category: v.string(),
+    content: v.string(),
+    published: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const id = await ctx.db.insert("knowledgeDocs", {
+      ...args,
+      updatedAt: Date.now(),
+    });
+    await scheduleRagSync(ctx);
+    return id;
+  },
+});
+
+export const updateKnowledgeDoc = mutation({
+  args: {
+    id: v.id("knowledgeDocs"),
+    title: v.string(),
+    category: v.string(),
+    content: v.string(),
+    published: v.boolean(),
+  },
+  handler: async (ctx, { id, ...fields }) => {
+    await requireAdmin(ctx);
+    await ctx.db.patch(id, { ...fields, updatedAt: Date.now() });
+    await scheduleRagSync(ctx);
+  },
+});
+
+export const deleteKnowledgeDoc = mutation({
+  args: { id: v.id("knowledgeDocs") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    await ctx.db.delete(args.id);
+    await scheduleRagSync(ctx);
   },
 });
 
@@ -621,7 +693,7 @@ export const seedStarterContent = mutation({
           "Developer portfolio styled as a working IDE with a real-time Convex CMS.",
         fullDescription:
           "Built with Next.js App Router, Convex, UI SDK behavioral primitives, and Phosphor Icons. Includes a resizable workspace, multi-tab navigation, Preview/Code toggle, command palette, interactive terminal, and a single-admin CMS dashboard.",
-        projectDate: "2026-11",
+        projectDate: "2026-11-18",
         techStack: ["Next.js", "TypeScript", "Convex", "UI SDK", "Tailwind CSS"],
         liveUrl: "https://example.com",
         repoUrl: "https://github.com/clarence-sadiaza",
@@ -671,6 +743,7 @@ export const seedStarterContent = mutation({
       });
     }
 
+    await scheduleRagSync(ctx);
     return { seeded: true };
   },
 });
