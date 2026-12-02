@@ -14,10 +14,29 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Clarence Sadiaza — Software Engineer",
   description:
-    "Developer portfolio and personal workspace built with Next.js, Convex, and UI SDK.",
+    "Developer portfolio and interactive IDE workspace built with Next.js, Convex, and UI SDK.",
+  openGraph: {
+    title: "Clarence Sadiaza — Software Engineer",
+    description:
+      "Developer portfolio and interactive IDE workspace built with Next.js, Convex, and UI SDK.",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Clarence Sadiaza — Software Engineer",
+    description:
+      "Developer portfolio and interactive IDE workspace built with Next.js, Convex, and UI SDK.",
+  },
 };
 
 export default function RootLayout({

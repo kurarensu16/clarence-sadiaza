@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Dialog,
   DialogBackdrop,
@@ -27,6 +27,9 @@ import {
   Images,
   X,
   SortDescending,
+  LinkSimple,
+  CaretLeft,
+  CaretRight,
 } from "@phosphor-icons/react";
 import {
   formatProjectDate,
@@ -417,12 +420,38 @@ function ProjectsPreview({
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [sorted]);
 
+  const techTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of sorted) {
+      for (const tech of p.techStack) {
+        counts.set(tech, (counts.get(tech) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .map(([tag]) => tag);
+  }, [sorted]);
+
+  const hasFeatured = useMemo(
+    () => sorted.some((p) => p.featured),
+    [sorted]
+  );
+
   const [selectedYear, setSelectedYear] = useState<string>("all");
+  const [selectedTech, setSelectedTech] = useState<string | null>(null);
+  const [featuredOnly, setFeaturedOnly] = useState(false);
 
   const visibleProjects = useMemo(() => {
-    if (selectedYear === "all") return sorted;
-    return sorted.filter((p) => p.projectDate?.startsWith(selectedYear));
-  }, [sorted, selectedYear]);
+    return sorted.filter((p) => {
+      if (selectedYear !== "all" && !p.projectDate?.startsWith(selectedYear)) {
+        return false;
+      }
+      if (featuredOnly && !p.featured) return false;
+      if (selectedTech && !p.techStack.includes(selectedTech)) return false;
+      return true;
+    });
+  }, [sorted, selectedYear, featuredOnly, selectedTech]);
 
   if (sorted.length === 0) {
     return <EmptyPane label="projects/index.tsx" />;
@@ -437,41 +466,108 @@ function ProjectsPreview({
           </h1>
           <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-[13px] text-[var(--ide-fg-muted)]">
             <SortDescending size={14} />
-            <span>Ordered recent to previous</span>
+            <span>
+              Ordered recent to previous · {visibleProjects.length} of{" "}
+              {sorted.length}
+            </span>
           </p>
         </div>
 
-        {years.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[12px]">
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[12px]">
+          {hasFeatured && (
             <button
               type="button"
-              onClick={() => setSelectedYear("all")}
-              className={`border px-2.5 py-1 transition-colors ${
-                selectedYear === "all"
+              onClick={() => setFeaturedOnly((v) => !v)}
+              className={`inline-flex items-center gap-1 border px-2.5 py-1 transition-colors ${
+                featuredOnly
                   ? "border-[var(--ide-accent)] bg-[var(--ide-accent-subtle)] text-[var(--ide-fg)]"
                   : "border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
               }`}
             >
-              All ({sorted.length})
+              <Star
+                size={12}
+                weight={featuredOnly ? "fill" : "regular"}
+                className={featuredOnly ? "text-[var(--ide-accent)]" : ""}
+              />
+              Featured
             </button>
-            {years.map((year) => (
+          )}
+          {years.length > 1 && (
+            <>
               <button
-                key={year}
                 type="button"
-                onClick={() => setSelectedYear(year)}
-                className={`border px-2.5 py-1 tabular-nums transition-colors ${
-                  selectedYear === year
+                onClick={() => setSelectedYear("all")}
+                className={`border px-2.5 py-1 transition-colors ${
+                  selectedYear === "all"
                     ? "border-[var(--ide-accent)] bg-[var(--ide-accent-subtle)] text-[var(--ide-fg)]"
                     : "border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
                 }`}
               >
-                {year}
+                All ({sorted.length})
               </button>
-            ))}
-          </div>
-        )}
+              {years.map((year) => (
+                <button
+                  key={year}
+                  type="button"
+                  onClick={() => setSelectedYear(year)}
+                  className={`border px-2.5 py-1 tabular-nums transition-colors ${
+                    selectedYear === year
+                      ? "border-[var(--ide-accent)] bg-[var(--ide-accent-subtle)] text-[var(--ide-fg)]"
+                      : "border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
+                  }`}
+                >
+                  {year}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
       </div>
 
+      {/* Tech stack filter bar */}
+      {techTags.length > 1 && (
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+          <span className="mr-1 uppercase tracking-wider text-[var(--ide-fg-subtle)]">
+            Stack:
+          </span>
+          {techTags.map((tag) => {
+            const active = selectedTech === tag;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setSelectedTech(active ? null : tag)}
+                className={`border px-2 py-0.5 transition-colors ${
+                  active
+                    ? "border-[var(--ide-accent)] bg-[var(--ide-accent-subtle)] text-[var(--ide-fg)]"
+                    : "border-[var(--ide-border)] bg-[var(--ide-sidebar)] text-[var(--ide-fg-muted)] hover:border-[var(--ide-border-strong)] hover:text-[var(--ide-fg)]"
+                }`}
+              >
+                {tag}
+              </button>
+            );
+          })}
+          {(selectedTech || featuredOnly || selectedYear !== "all") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedTech(null);
+                setFeaturedOnly(false);
+                setSelectedYear("all");
+              }}
+              className="ml-1 text-[var(--ide-accent)] hover:underline"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+      )}
+
+      {visibleProjects.length === 0 ? (
+        <div className="mt-6 border border-dashed border-[var(--ide-border-strong)] p-8 text-center font-mono text-[13px] text-[var(--ide-fg-muted)]">
+          No projects match the active filters.
+        </div>
+      ) : (
       <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
         {visibleProjects.map((project) => {
           const previewImage =
@@ -550,12 +646,20 @@ function ProjectsPreview({
                 {project.techStack.length > 0 && (
                   <div className="mt-4 flex flex-wrap gap-1.5">
                     {project.techStack.map((tech) => (
-                      <span
+                      <button
                         key={tech}
-                        className="border border-[var(--ide-border)] bg-[var(--ide-editor)] px-2 py-0.5 font-mono text-[12px] text-[var(--ide-fg-muted)]"
+                        type="button"
+                        onClick={() =>
+                          setSelectedTech(selectedTech === tech ? null : tech)
+                        }
+                        className={`border px-2 py-0.5 font-mono text-[12px] transition-colors ${
+                          selectedTech === tech
+                            ? "border-[var(--ide-accent)] bg-[var(--ide-accent-subtle)] text-[var(--ide-fg)]"
+                            : "border-[var(--ide-border)] bg-[var(--ide-editor)] text-[var(--ide-fg-muted)] hover:border-[var(--ide-border-strong)] hover:text-[var(--ide-fg)]"
+                        }`}
                       >
                         {tech}
-                      </span>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -600,12 +704,13 @@ function ProjectsPreview({
           );
         })}
       </div>
+      )}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Project Detail Tab (with cover + uploaded gallery lightbox)
+// Project Detail Tab (with cover + uploaded gallery lightbox + deep-link copy)
 // ---------------------------------------------------------------------------
 
 function ProjectDetailPreview({
@@ -615,7 +720,35 @@ function ProjectDetailPreview({
   project: ProjectData | null;
   onBack: () => void;
 }) {
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const allImages: string[] = useMemo(() => {
+    if (!project) return [];
+    return [
+      ...(project.coverUrl ? [project.coverUrl] : []),
+      ...(project.gallery ?? []).map((g) => g.url),
+    ];
+  }, [project]);
+
+  useEffect(() => {
+    if (lightboxIndex === null || allImages.length <= 1) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setLightboxIndex((i) =>
+          i === null ? null : (i - 1 + allImages.length) % allImages.length
+        );
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setLightboxIndex((i) =>
+          i === null ? null : (i + 1) % allImages.length
+        );
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxIndex, allImages.length]);
 
   if (!project) {
     return (
@@ -634,20 +767,45 @@ function ProjectDetailPreview({
     );
   }
 
-  const allImages: string[] = [
-    ...(project.coverUrl ? [project.coverUrl] : []),
-    ...(project.gallery ?? []).map((g) => g.url),
-  ];
+  const copyProjectLink = async () => {
+    const url = `${window.location.origin}/?file=projects/${project.slug}.mdx`;
+    await navigator.clipboard.writeText(url);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  };
+
+  const lightboxUrl =
+    lightboxIndex !== null ? allImages[lightboxIndex] ?? null : null;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-9 md:px-10 md:py-11">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1.5 font-mono text-[13px] text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
-      >
-        <ArrowLeft size={14} /> projects/index.tsx
-      </button>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 font-mono text-[13px] text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
+        >
+          <ArrowLeft size={14} /> projects/index.tsx
+        </button>
+
+        <button
+          type="button"
+          onClick={copyProjectLink}
+          className="inline-flex h-8 items-center gap-1.5 border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] px-2.5 font-mono text-[12px] text-[var(--ide-fg-muted)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)]"
+        >
+          {copiedLink ? (
+            <>
+              <Check size={13} className="text-[var(--ide-green)]" />
+              Link Copied
+            </>
+          ) : (
+            <>
+              <LinkSimple size={13} />
+              Copy Link
+            </>
+          )}
+        </button>
+      </div>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4 border-b border-[var(--ide-border-strong)] pb-5">
         <div>
@@ -702,7 +860,7 @@ function ProjectDetailPreview({
         <div className="mt-6 flex flex-col gap-3">
           <button
             type="button"
-            onClick={() => setLightboxUrl(allImages[0])}
+            onClick={() => setLightboxIndex(0)}
             className="block w-full overflow-hidden border border-[var(--ide-border-strong)] bg-[var(--ide-chrome)]"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -719,7 +877,7 @@ function ProjectDetailPreview({
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => setLightboxUrl(url)}
+                  onClick={() => setLightboxIndex(idx + 1)}
                   className="block aspect-[16/10] overflow-hidden border border-[var(--ide-border-strong)] bg-[var(--ide-chrome)] hover:border-[var(--ide-accent)]"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -766,22 +924,59 @@ function ProjectDetailPreview({
         </div>
       )}
 
-      {/* Lightbox Dialog */}
+      {/* Lightbox Dialog with Prev / Next */}
       <Dialog
-        open={lightboxUrl !== null}
+        open={lightboxIndex !== null}
         onOpenChange={(isOpen) => {
-          if (!isOpen) setLightboxUrl(null);
+          if (!isOpen) setLightboxIndex(null);
         }}
       >
         <DialogBackdrop className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px]" />
         <DialogContent className="fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[min(960px,94vw)] -translate-x-1/2 -translate-y-1/2 border border-[var(--ide-border-strong)] bg-[var(--ide-chrome)] p-0 shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
           <div className="flex items-center justify-between border-b border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] px-4 py-2.5">
             <DialogTitle className="font-mono text-[13px] text-[var(--ide-fg)]">
-              {project.title} — image preview
+              {project.title}
+              {lightboxIndex !== null && (
+                <span className="ml-2 tabular-nums text-[var(--ide-fg-muted)]">
+                  ({lightboxIndex + 1} / {allImages.length})
+                </span>
+              )}
             </DialogTitle>
-            <DialogClose className="text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]">
-              <X size={17} />
-            </DialogClose>
+            <div className="flex items-center gap-1.5">
+              {allImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxIndex((i) =>
+                        i === null
+                          ? 0
+                          : (i - 1 + allImages.length) % allImages.length
+                      )
+                    }
+                    className="inline-flex h-7 w-7 items-center justify-center border border-[var(--ide-border-strong)] bg-[var(--ide-editor)] text-[var(--ide-fg-muted)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)]"
+                    aria-label="Previous image"
+                  >
+                    <CaretLeft size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxIndex((i) =>
+                        i === null ? 0 : (i + 1) % allImages.length
+                      )
+                    }
+                    className="inline-flex h-7 w-7 items-center justify-center border border-[var(--ide-border-strong)] bg-[var(--ide-editor)] text-[var(--ide-fg-muted)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-fg)]"
+                    aria-label="Next image"
+                  >
+                    <CaretRight size={14} />
+                  </button>
+                </>
+              )}
+              <DialogClose className="ml-1 inline-flex h-7 w-7 items-center justify-center text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]">
+                <X size={17} />
+              </DialogClose>
+            </div>
           </div>
           {lightboxUrl && (
             <div className="flex max-h-[82vh] items-center justify-center overflow-auto p-3">

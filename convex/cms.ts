@@ -109,6 +109,14 @@ export const getAdminDashboard = query({
       await ctx.db.query("knowledgeDocs").withIndex("by_updated").collect()
     ).reverse();
 
+    const fileViews = (await ctx.db.query("fileViews").collect()).sort(
+      (a, b) => b.views - a.views
+    );
+
+    const visitorLocations = (
+      await ctx.db.query("visitorLocations").collect()
+    ).sort((a, b) => b.visits - a.visits);
+
     return {
       about,
       experiences,
@@ -117,7 +125,25 @@ export const getAdminDashboard = query({
       certifications,
       contact: contact ?? null,
       knowledgeDocs,
+      fileViews,
+      visitorLocations,
     };
+  },
+});
+
+export const resetAnalytics = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const [views, locs] = await Promise.all([
+      ctx.db.query("fileViews").collect(),
+      ctx.db.query("visitorLocations").collect(),
+    ]);
+    await Promise.all([
+      ...views.map((v) => ctx.db.delete(v._id)),
+      ...locs.map((l) => ctx.db.delete(l._id)),
+    ]);
+    return { cleared: true };
   },
 });
 

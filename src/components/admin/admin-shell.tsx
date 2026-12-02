@@ -18,6 +18,9 @@ import {
   Sun,
   Moon,
   ChatCircleText,
+  ChartBar,
+  MapPin,
+  Trash,
 } from "@phosphor-icons/react";
 import { api } from "../../../convex/_generated/api";
 import { useIdeTheme } from "@/components/providers/theme-provider";
@@ -61,11 +64,13 @@ export function AdminShell() {
   const data = useQuery(api.cms.getAdminDashboard);
   const admin = useQuery(api.users.currentAdmin);
   const seedStarter = useMutation(api.cms.seedStarterContent);
+  const resetAnalytics = useMutation(api.cms.resetAnalytics);
   const { signOut } = useAuthActions();
   const { theme, setTheme } = useIdeTheme();
 
   const [section, setSection] = useState<AdminSection>("overview");
   const [seeding, setSeeding] = useState(false);
+  const [resettingStats, setResettingStats] = useState(false);
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -87,6 +92,10 @@ export function AdminShell() {
       </div>
     );
   }
+
+  const fileViews = data.fileViews ?? [];
+  const visitorLocations = data.visitorLocations ?? [];
+  const knowledgeDocs = data.knowledgeDocs ?? [];
 
   const isEmpty =
     !data.about &&
@@ -246,10 +255,153 @@ export function AdminShell() {
                 <OverviewCard
                   title="RAG Knowledge"
                   file="rag/index"
-                  value={`${data.knowledgeDocs.length} notes`}
+                  value={`${knowledgeDocs.length} notes`}
                   meta="Auto-synced with portfolio"
                   onClick={() => setSection("knowledge")}
                 />
+              </div>
+
+              {/* Cookie-Free Analytics & Visitor Locations */}
+              <div className="mt-2 flex flex-col gap-4 border-t border-[var(--ide-border)] pt-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[15px] font-semibold text-[var(--ide-fg)]">
+                      Portfolio Analytics
+                    </h2>
+                    <p className="mt-0.5 font-mono text-[12px] text-[var(--ide-fg-muted)]">
+                      Cookie-free session counts · Approximate city/country via
+                      Vercel headers (no raw IPs stored).
+                    </p>
+                  </div>
+                  {(fileViews.length > 0 || visitorLocations.length > 0) && (
+                    <GhostButton
+                      type="button"
+                      disabled={resettingStats}
+                      onClick={async () => {
+                        setResettingStats(true);
+                        try {
+                          await resetAnalytics({});
+                        } finally {
+                          setResettingStats(false);
+                        }
+                      }}
+                      className="h-8 text-[12px]"
+                    >
+                      <Trash size={13} />
+                      {resettingStats ? "Resetting..." : "Reset Stats"}
+                    </GhostButton>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  {/* Most Viewed Files */}
+                  <div className="border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)]">
+                    <div className="flex items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-surface)] px-4 py-2.5 font-mono text-[12px]">
+                      <span className="inline-flex items-center gap-2 font-medium text-[var(--ide-fg)]">
+                        <ChartBar size={14} className="text-[var(--ide-accent)]" />
+                        Most Viewed Files
+                      </span>
+                      <span className="tabular-nums text-[var(--ide-fg-muted)]">
+                        {fileViews.reduce((acc, f) => acc + f.views, 0)}{" "}
+                        total
+                      </span>
+                    </div>
+
+                    {fileViews.length === 0 ? (
+                      <div className="p-5 font-mono text-[12px] text-[var(--ide-fg-subtle)]">
+                        No file views recorded yet.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[var(--ide-border)]">
+                        {fileViews.slice(0, 8).map((row) => {
+                          const maxViews = fileViews[0]?.views || 1;
+                          const pct = Math.max(
+                            6,
+                            Math.round((row.views / maxViews) * 100)
+                          );
+                          return (
+                            <div
+                              key={row._id}
+                              className="flex flex-col gap-1.5 px-4 py-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2 font-mono text-[12px]">
+                                <span className="truncate text-[var(--ide-fg)]">
+                                  {row.fileId}
+                                </span>
+                                <span className="shrink-0 tabular-nums text-[var(--ide-fg-muted)]">
+                                  {row.views}
+                                </span>
+                              </div>
+                              <div className="h-1 w-full bg-[var(--ide-chrome)]">
+                                <div
+                                  className="h-full bg-[var(--ide-accent)]"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Visitor Locations (City / Country) */}
+                  <div className="border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)]">
+                    <div className="flex items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-surface)] px-4 py-2.5 font-mono text-[12px]">
+                      <span className="inline-flex items-center gap-2 font-medium text-[var(--ide-fg)]">
+                        <MapPin size={14} className="text-[var(--ide-green)]" />
+                        Visitor Locations
+                      </span>
+                      <span className="tabular-nums text-[var(--ide-fg-muted)]">
+                        {visitorLocations.reduce(
+                          (acc, l) => acc + l.visits,
+                          0
+                        )}{" "}
+                        sessions
+                      </span>
+                    </div>
+
+                    {visitorLocations.length === 0 ? (
+                      <div className="p-5 font-mono text-[12px] text-[var(--ide-fg-subtle)]">
+                        No visitor locations logged yet.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[var(--ide-border)]">
+                        {visitorLocations.slice(0, 8).map((loc) => {
+                          const maxVisits = visitorLocations[0]?.visits || 1;
+                          const pct = Math.max(
+                            6,
+                            Math.round((loc.visits / maxVisits) * 100)
+                          );
+                          const label = [loc.city, loc.region, loc.country]
+                            .filter(Boolean)
+                            .join(", ");
+                          return (
+                            <div
+                              key={loc._id}
+                              className="flex flex-col gap-1.5 px-4 py-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2 font-mono text-[12px]">
+                                <span className="truncate text-[var(--ide-fg)]">
+                                  {label}
+                                </span>
+                                <span className="shrink-0 tabular-nums text-[var(--ide-fg-muted)]">
+                                  {loc.visits}
+                                </span>
+                              </div>
+                              <div className="h-1 w-full bg-[var(--ide-chrome)]">
+                                <div
+                                  className="h-full bg-[var(--ide-green)]"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -265,7 +417,7 @@ export function AdminShell() {
           )}
           {section === "contact" && <ContactEditor data={data.contact} />}
           {section === "knowledge" && (
-            <KnowledgeEditor items={data.knowledgeDocs} />
+            <KnowledgeEditor items={knowledgeDocs} />
           )}
         </main>
       </div>

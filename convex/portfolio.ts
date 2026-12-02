@@ -1,4 +1,4 @@
-import { query } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 function normalizeSortDate(value?: string): string {
@@ -130,5 +130,72 @@ export const getProjectBySlug = query({
           item.url !== null
       ),
     };
+  },
+});
+
+/**
+ * Cookie-free file & visitor location tracking (called from /api/track).
+ * Stores only approximate city/region/country and file counts—never raw IPs.
+ */
+export const recordVisitEvent = mutation({
+  args: {
+    fileId: v.optional(v.string()),
+    city: v.optional(v.string()),
+    region: v.optional(v.string()),
+    country: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+
+    if (args.fileId) {
+      const cleanFile = args.fileId.trim().slice(0, 120);
+      if (cleanFile) {
+        const existingFile = await ctx.db
+          .query("fileViews")
+          .withIndex("by_file", (q) => q.eq("fileId", cleanFile))
+          .first();
+        if (existingFile) {
+          await ctx.db.patch(existingFile._id, {
+            views: existingFile.views + 1,
+            lastViewedAt: now,
+          });
+        } else {
+          await ctx.db.insert("fileViews", {
+            fileId: cleanFile,
+            views: 1,
+            lastViewedAt: now,
+          });
+        }
+      }
+    }
+
+    if (args.city || args.country) {
+      const city = (args.city || "Unknown").trim().slice(0, 80);
+      const region = (args.region || "").trim().slice(0, 40);
+      const country = (args.country || "Unknown").trim().slice(0, 40);
+      const locationKey = `${city.toLowerCase()}|${region.toLowerCase()}|${country.toLowerCase()}`;
+
+      const existingLoc = await ctx.db
+        .query("visitorLocations")
+        .withIndex("by_location", (q) => q.eq("locationKey", locationKey))
+        .first();
+      if (existingLoc) {
+        await ctx.db.patch(existingLoc._id, {
+          visits: existingLoc.visits + 1,
+          lastVisitedAt: now,
+        });
+      } else {
+        await ctx.db.insert("visitorLocations", {
+          locationKey,
+          city,
+          region,
+          country,
+          visits: 1,
+          lastVisitedAt: now,
+        });
+      }
+    }
+
+    return { ok: true };
   },
 });

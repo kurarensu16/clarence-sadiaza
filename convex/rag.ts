@@ -631,3 +631,69 @@ export const retrieveContext = query({
     };
   },
 });
+
+const BURST_WINDOW_MS = 10 * 60 * 1000;
+const BURST_MAX_REQUESTS = 12;
+const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DAILY_MAX_REQUESTS = 40;
+
+/**
+ * Persistent sliding-window rate limiter for /api/chat.
+ * Receives a SHA-256 hashed IP key so raw IPs are never stored.
+ */
+export const checkAndRecordChatRateLimit = mutation({
+  args: { key: v.string() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const existing = await ctx.db
+      .query("chatRateLimits")
+      .withIndex("by_key", (q) => q.eq("key", args.key))
+      .first();
+
+    const prev = existing?.timestamps ?? [];
+    const lastDay = prev.filter((ts) => now - ts < DAILY_WINDOW_MS);
+    const lastBurst = lastDay.filter((ts) => now - ts < BURST_WINDOW_MS);
+
+    if (lastBurst.length >= BURST_MAX_REQUESTS) {
+      if (existing) {
+        await ctx.db.patch(existing._id, {
+          timestamps: lastDay,
+          updatedAt: now,
+        });
+      }
+      return {
+        ok: false as const,
+        reason: "Too many messages in a short time. Please wait a few minutes.",
+      };
+    }
+
+    if (lastDay.length >= DAILY_MAX_REQUESTS) {
+      if (existing) {
+        await ctx.db.patch(existing._id, {
+          timestamps: lastDay,
+          updatedAt: now,
+        });
+      }
+      return {
+        ok: false as const,
+        reason: "Daily message limit reached. Please try again tomorrow.",
+      };
+    }
+
+    const next = [...lastDay, now];
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        timestamps: next,
+        updatedAt: now,
+      });
+    } else {
+      await ctx.db.insert("chatRateLimits", {
+        key: args.key,
+        timestamps: next,
+        updatedAt: now,
+      });
+    }
+
+    return { ok: true as const };
+  },
+});

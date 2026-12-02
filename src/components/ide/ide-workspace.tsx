@@ -89,6 +89,33 @@ export function IdeWorkspace({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
+  const isValidFileId = useCallback(
+    (candidate: string | null): candidate is IdeFileId => {
+      if (!candidate) return false;
+      if (CORE_FILES.some((f) => f.id === candidate)) return true;
+      if (candidate.startsWith("projects/") && candidate.endsWith(".mdx")) {
+        const slug = candidate.slice("projects/".length, -".mdx".length);
+        return data.projects.some((p) => p.slug === slug);
+      }
+      return false;
+    },
+    [data.projects]
+  );
+
+  const syncUrlFile = useCallback((id: IdeFileId, mode: "push" | "replace" = "push") => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get("file");
+    if (id === "about.tsx" && !current) return;
+    if (current === id) return;
+    url.searchParams.set("file", id);
+    if (mode === "replace") {
+      window.history.replaceState(null, "", url.toString());
+    } else {
+      window.history.pushState(null, "", url.toString());
+    }
+  }, []);
+
   const toggleChat = useCallback(() => {
     if (typeof window !== "undefined" && window.innerWidth < 768) {
       setMobileChatOpen((v) => !v);
@@ -97,12 +124,58 @@ export function IdeWorkspace({
     }
   }, []);
 
-  const openFile = useCallback((id: IdeFileId) => {
-    setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setActiveFile(id);
-    setMobileDrawerOpen(false);
-    setMobileChatOpen(false);
-  }, []);
+  const openFile = useCallback(
+    (id: IdeFileId) => {
+      setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      setActiveFile(id);
+      syncUrlFile(id, "push");
+      setMobileDrawerOpen(false);
+      setMobileChatOpen(false);
+    },
+    [syncUrlFile]
+  );
+
+  // Hydrate initial ?file= deep-link & support browser Back/Forward
+  useEffect(() => {
+    const applyFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const requested = params.get("file");
+      if (isValidFileId(requested)) {
+        setOpenTabs((prev) =>
+          prev.includes(requested) ? prev : [...prev, requested]
+        );
+        setActiveFile(requested);
+      }
+    };
+
+    applyFromUrl();
+    window.addEventListener("popstate", applyFromUrl);
+    return () => window.removeEventListener("popstate", applyFromUrl);
+  }, [isValidFileId]);
+
+  // Cookie-free, session-deduplicated file view & city/country tracking
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const locKey = "ide-tracked-location-v1";
+    const fileKey = `ide-tracked-file-v1:${activeFile}`;
+
+    const shouldTrackLoc = !window.sessionStorage.getItem(locKey);
+    const shouldTrackFile = !window.sessionStorage.getItem(fileKey);
+    if (!shouldTrackLoc && !shouldTrackFile) return;
+
+    if (shouldTrackLoc) window.sessionStorage.setItem(locKey, "1");
+    if (shouldTrackFile) window.sessionStorage.setItem(fileKey, "1");
+
+    fetch("/api/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileId: shouldTrackFile ? activeFile : undefined,
+        includeLocation: shouldTrackLoc,
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [activeFile]);
 
   const closeTab = useCallback(
     (id: IdeFileId, e?: React.MouseEvent) => {
@@ -274,11 +347,11 @@ export function IdeWorkspace({
               role="tab"
               aria-selected={isActive}
               tabIndex={0}
-              onClick={() => setActiveFile(tabId)}
+              onClick={() => openFile(tabId)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  setActiveFile(tabId);
+                  openFile(tabId);
                 }
               }}
               className={`group flex h-full shrink-0 cursor-pointer items-center gap-2 border-r border-[var(--ide-border)] px-3 font-mono text-[12px] transition-colors sm:px-3.5 sm:text-[13px] ${

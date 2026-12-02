@@ -145,4 +145,28 @@ export default defineSchema({
       searchField: "content",
       filterFields: ["sourceType"],
     }),
+
+  // Persistent per-IP (hashed) sliding-window rate limits for /api/chat
+  chatRateLimits: defineTable({
+    key: v.string(),
+    timestamps: v.array(v.number()),
+    updatedAt: v.number(),
+  }).index("by_key", ["key"]),
+
+  // Cookie-free file & project view counters
+  fileViews: defineTable({
+    fileId: v.string(),
+    views: v.number(),
+    lastViewedAt: v.number(),
+  }).index("by_file", ["fileId"]),
+
+  // Privacy-friendly approximate city/region/country visit counters (no raw IPs)
+  visitorLocations: defineTable({
+    locationKey: v.string(),
+    city: v.string(),
+    region: v.string(),
+    country: v.string(),
+    visits: v.number(),
+    lastVisitedAt: v.number(),
+  }).index("by_location", ["locationKey"]),
 });

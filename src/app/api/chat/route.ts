@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../../../../convex/_generated/api";
@@ -135,9 +136,30 @@ export async function POST(req: NextRequest) {
     req.headers.get("x-real-ip") ||
     "local";
 
-  const rate = checkRateLimit(ip);
-  if (!rate.ok) {
-    return Response.json({ error: rate.reason }, { status: 429 });
+  const ipHash = createHash("sha256").update(ip).digest("hex").slice(0, 32);
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+
+  if (convexUrl) {
+    try {
+      const rateClient = new ConvexHttpClient(convexUrl);
+      const rate = await rateClient.mutation(
+        api.rag.checkAndRecordChatRateLimit,
+        { key: ipHash }
+      );
+      if (!rate.ok) {
+        return Response.json({ error: rate.reason }, { status: 429 });
+      }
+    } catch {
+      const fallbackRate = checkRateLimit(ipHash);
+      if (!fallbackRate.ok) {
+        return Response.json({ error: fallbackRate.reason }, { status: 429 });
+      }
+    }
+  } else {
+    const fallbackRate = checkRateLimit(ipHash);
+    if (!fallbackRate.ok) {
+      return Response.json({ error: fallbackRate.reason }, { status: 429 });
+    }
   }
 
   let body: { messages?: IncomingMessage[] };
@@ -200,7 +222,6 @@ export async function POST(req: NextRequest) {
   let identityPin = "";
   let retrievedChunks: RetrievedChunk[] = [];
 
-  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
   if (convexUrl) {
     try {
       const client = new ConvexHttpClient(convexUrl);
