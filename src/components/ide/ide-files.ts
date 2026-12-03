@@ -11,7 +11,9 @@ export type CoreFileId =
   | "stack.config.ts"
   | "projects/index.tsx"
   | "certifications.md"
-  | "contact.ts";
+  | "contact.ts"
+  | "activity.log"
+  | "resume.pdf";
 
 export type IdeFileId = CoreFileId | `projects/${string}.mdx`;
 
@@ -19,8 +21,14 @@ export interface IdeFileMeta {
   id: IdeFileId;
   name: string;
   folder?: string;
-  language: "TypeScript React" | "JSON" | "TypeScript" | "Markdown";
-  ext: "tsx" | "json" | "ts" | "md" | "mdx";
+  language:
+    | "TypeScript React"
+    | "JSON"
+    | "TypeScript"
+    | "Markdown"
+    | "Git Log"
+    | "PDF Document";
+  ext: "tsx" | "json" | "ts" | "md" | "mdx" | "log" | "pdf";
 }
 
 export const CORE_FILES: IdeFileMeta[] = [
@@ -60,6 +68,18 @@ export const CORE_FILES: IdeFileMeta[] = [
     name: "contact.ts",
     language: "TypeScript",
     ext: "ts",
+  },
+  {
+    id: "activity.log",
+    name: "activity.log",
+    language: "Git Log",
+    ext: "log",
+  },
+  {
+    id: "resume.pdf",
+    name: "resume.pdf",
+    language: "PDF Document",
+    ext: "pdf",
   },
 ];
 
@@ -232,6 +252,51 @@ export function generateCodeSource(
         `  ],`,
         `} as const;`,
       ].join("\n");
+    }
+
+    case "activity.log": {
+      return [
+        `# portfolio/activity.log`,
+        `# Live GitHub contribution heatmap and public git log`,
+        `# Switch to Preview or run "git log" in the terminal for live output.`,
+      ].join("\n");
+    }
+
+    case "resume.pdf": {
+      const a = data.about;
+      const c = data.contact;
+      const resumeJson = {
+        basics: {
+          name: a?.fullName ?? "Clarence Sadiaza",
+          label: a?.headline ?? "Software Engineer",
+          email: c?.email ?? "",
+          location: a?.location || c?.location || "",
+          summary: a?.tagline ?? "",
+          pdfUrl: a?.resumeUrl ?? null,
+        },
+        work: data.experiences.map((e) => ({
+          company: e.company,
+          position: e.role,
+          startDate: e.startDate,
+          endDate: e.isCurrent ? "Present" : e.endDate ?? "",
+          highlights: e.highlights,
+        })),
+        projects: sortProjectsNewestFirst(data.projects)
+          .slice(0, 6)
+          .map((p) => ({
+            name: p.title,
+            date: p.projectDate ? formatProjectDate(p.projectDate) : null,
+            summary: p.shortDescription,
+            stack: p.techStack,
+          })),
+        skills: data.stackItems.map((s) => s.name),
+        certifications: data.certifications.map((cert) => ({
+          name: cert.title,
+          issuer: cert.issuer,
+          date: cert.issueDate,
+        })),
+      };
+      return JSON.stringify(resumeJson, null, 2);
     }
 
     default: {

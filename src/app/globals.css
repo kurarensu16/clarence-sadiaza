@@ -42,6 +42,13 @@
   --syn-comment: #768196;
   --syn-punct: #959fb3;
 
+  /* GitHub contribution heatmap levels (sharp, theme-matched) */
+  --gh-l0: #1b2029;
+  --gh-l1: #164432;
+  --gh-l2: #1f6f4c;
+  --gh-l3: #30a46c;
+  --gh-l4: #53d699;
+
   /* UI SDK token bridge */
   --ui-background: var(--ide-editor);
   --ui-foreground: var(--ide-fg);
@@ -91,6 +98,12 @@
   --syn-comment: #727ca8;
   --syn-punct: #929cc4;
 
+  --gh-l0: #222638;
+  --gh-l1: #1c4743;
+  --gh-l2: #29736b;
+  --gh-l3: #49ab9d;
+  --gh-l4: #7ce3d3;
+
   --ui-background: var(--ide-editor);
   --ui-foreground: var(--ide-fg);
   --ui-muted: var(--ide-surface);
@@ -139,6 +152,12 @@
   --syn-comment: #5b6472;
   --syn-punct: #4b5360;
 
+  --gh-l0: #e5e8ef;
+  --gh-l1: #ace6c3;
+  --gh-l2: #5cc489;
+  --gh-l3: #28945a;
+  --gh-l4: #127041;
+
   --ui-background: var(--ide-editor);
   --ui-foreground: var(--ide-fg);
   --ui-muted: var(--ide-surface);
@@ -170,9 +189,11 @@ body {
 }
 
 /* Override ui-sdk global link underline so IDE navigation stays crisp */
-a {
-  text-decoration: none;
-  color: inherit;
+@layer base {
+  a {
+    text-decoration: none;
+    color: inherit;
+  }
 }
 
 /* Crisp custom scrollbars for IDE panes */
@@ -250,4 +271,19 @@ a {
   background: var(--ide-accent-subtle);
   color: var(--ide-accent);
   font-weight: 600;
+}
+
+/* Clean resume print layout */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
 }

@@ -7,6 +7,11 @@ import {
   ADMIN_TERMINAL_SESSION_KEY,
   type PublicPortfolioData,
 } from "@/lib/portfolio-types";
+import {
+  extractGitHubUsername,
+  formatRelativeTime,
+  type GitHubActivityPayload,
+} from "@/lib/github-types";
 import { IDE_THEMES, useIdeTheme, type IdeTheme } from "@/components/providers/theme-provider";
 import type { IdeFileId } from "./ide-files";
 
@@ -20,10 +25,12 @@ interface TerminalEntry {
 export function IdeTerminal({
   data,
   onOpenFile,
+  onSearch,
   onClose,
 }: {
   data: PublicPortfolioData;
   onOpenFile: (id: IdeFileId) => void;
+  onSearch: (query?: string) => void;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -79,9 +86,11 @@ export function IdeTerminal({
             "Commands:",
             "  whoami              Print engineer profile summary",
             "  ls                  List workspace files",
-            "  open <section>      Open file (about, experience, stack, projects, certs, contact, or project slug)",
+            "  open <section>      Open file (about, experience, stack, projects, certs, contact, activity, resume, or project slug)",
+            "  search <query>      Search across all portfolio files",
+            "  git log             Show recent public GitHub commits",
             "  theme [name]        Switch theme (carbon-dark, tokyo-night, paper-light)",
-            "  resume              Open resume PDF (if uploaded)",
+            "  resume              Open inline resume.pdf tab",
             "  clear               Clear terminal output",
           ].join("\n"),
           trimmed
@@ -105,6 +114,8 @@ export function IdeTerminal({
           ...data.projects.map((p) => `projects/${p.slug}.mdx`),
           "certifications.md",
           "contact.ts",
+          "activity.log",
+          "resume.pdf",
         ];
         append(files.join("   "), trimmed);
         break;
@@ -133,6 +144,12 @@ export function IdeTerminal({
         } else if (arg.startsWith("contact")) {
           onOpenFile("contact.ts");
           append("Opened contact.ts", trimmed);
+        } else if (arg.startsWith("act") || arg === "github" || arg === "git") {
+          onOpenFile("activity.log");
+          append("Opened activity.log", trimmed);
+        } else if (arg.startsWith("res") || arg === "cv") {
+          onOpenFile("resume.pdf");
+          append("Opened resume.pdf", trimmed);
         } else {
           const cleanSlug = arg.replace(/^projects\//, "").replace(/\.mdx$/, "");
           const match = data.projects.find((p) => p.slug === cleanSlug);
@@ -169,12 +186,20 @@ export function IdeTerminal({
       }
 
       case "resume":
-        if (data.about?.resumeUrl) {
-          window.open(data.about.resumeUrl, "_blank", "noopener,noreferrer");
-          append("Opening Resume.pdf in a new tab...", trimmed, "accent");
-        } else {
-          append("No resume PDF uploaded yet.", trimmed, "muted");
-        }
+        onOpenFile("resume.pdf");
+        append("Opened resume.pdf", trimmed, "accent");
+        break;
+
+      case "search":
+      case "grep":
+        onSearch(rest.join(" "));
+        append(
+          rest.length > 0
+            ? `Searching workspace for "${rest.join(" ")}"...`
+            : "Opened workspace search pane.",
+          trimmed,
+          "accent"
+        );
         break;
 
       case "admin":
@@ -182,6 +207,34 @@ export function IdeTerminal({
         append("Opening admin console...", trimmed, "accent");
         router.push("/admin");
         break;
+
+      case "git": {
+        if (arg === "log" || arg.startsWith("log ")) {
+          const ghUser = extractGitHubUsername(data);
+          append(`Fetching git log for @${ghUser}...`, trimmed, "muted");
+          fetch(`/api/github?username=${encodeURIComponent(ghUser)}`)
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error("GitHub unavailable"))))
+            .then((payload: GitHubActivityPayload) => {
+              if (!payload.commits.length) {
+                append(`No recent public commits found for @${ghUser}.`, undefined, "muted");
+                return;
+              }
+              const lines = payload.commits
+                .slice(0, 8)
+                .map(
+                  (c) =>
+                    `${c.shortSha}  (${c.repo})  ${c.message}  [${formatRelativeTime(c.date)}]`
+                );
+              append(lines.join("\n"), undefined, "default");
+            })
+            .catch(() => {
+              append(`Unable to reach GitHub right now. Try opening activity.log.`, undefined, "error");
+            });
+        } else {
+          append(`Usage: git log`, trimmed, "error");
+        }
+        break;
+      }
 
       case "clear":
         setEntries([]);

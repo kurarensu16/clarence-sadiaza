@@ -39,6 +39,8 @@ import {
 } from "@/lib/portfolio-types";
 import type { IdeFileId } from "./ide-files";
 import { StackIcon } from "./stack-icons";
+import { GitHubActivityView } from "./github-activity-view";
+import { ResumeView } from "./resume-view";
 
 export function PreviewView({
   fileId,
@@ -66,6 +68,12 @@ export function PreviewView({
   }
   if (fileId === "contact.ts") {
     return <ContactPreview data={data} />;
+  }
+  if (fileId === "activity.log") {
+    return <GitHubActivityView data={data} />;
+  }
+  if (fileId === "resume.pdf") {
+    return <ResumeView data={data} onOpenFile={onOpenFile} />;
   }
   if (fileId.startsWith("projects/") && fileId.endsWith(".mdx")) {
     const slug = fileId.slice("projects/".length, -".mdx".length);
@@ -130,17 +138,14 @@ function AboutPreview({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {about.resumeUrl && (
-            <a
-              href={about.resumeUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 border border-[var(--ide-border-strong)] bg-[var(--ide-surface)] px-3.5 font-mono text-[13px] text-[var(--ide-fg)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-accent)]"
-            >
-              <FilePdf size={15} />
-              Resume.pdf
-            </a>
-          )}
+          <button
+            type="button"
+            onClick={() => onOpenFile("resume.pdf")}
+            className="inline-flex h-9 items-center gap-1.5 border border-[var(--ide-border-strong)] bg-[var(--ide-surface)] px-3.5 font-mono text-[13px] text-[var(--ide-fg)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-accent)]"
+          >
+            <FilePdf size={15} />
+            Resume.pdf
+          </button>
           <button
             type="button"
             onClick={() => onOpenFile("contact.ts")}

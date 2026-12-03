@@ -38,6 +38,7 @@ import {
   FileTsx,
   FileTs,
   FileText,
+  FilePdf,
   BracketsCurly,
   Eye,
   Code,
@@ -65,6 +66,8 @@ import { CodeView } from "./code-view";
 import { IdeTerminal } from "./ide-terminal";
 import { CommandPalette } from "./command-palette";
 import { IdeChatPanel } from "./ide-chat-panel";
+import { GitHubActivityCodeView } from "./github-activity-view";
+import { IdeSearchPane } from "./ide-search-pane";
 
 export function IdeWorkspace({
   data,
@@ -82,6 +85,9 @@ export function IdeWorkspace({
   const [activeFile, setActiveFile] = useState<IdeFileId>("about.tsx");
   const [viewMode, setViewMode] = useState<"preview" | "code">("preview");
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarMode, setSidebarMode] = useState<"explorer" | "search">("explorer");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchFocusToken, setSearchFocusToken] = useState(0);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
@@ -121,6 +127,19 @@ export function IdeWorkspace({
       setMobileChatOpen((v) => !v);
     } else {
       setChatOpen((v) => !v);
+    }
+  }, []);
+
+  const openSearchPane = useCallback((initialQuery?: string) => {
+    if (typeof initialQuery === "string") {
+      setSearchQuery(initialQuery);
+    }
+    setSidebarMode("search");
+    setSearchFocusToken((n) => n + 1);
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMobileDrawerOpen(true);
+    } else {
+      setSidebarOpen(true);
     }
   }, []);
 
@@ -213,11 +232,14 @@ export function IdeWorkspace({
       } else if (mod && e.shiftKey && e.key.toLowerCase() === "l") {
         e.preventDefault();
         toggleChat();
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        openSearchPane();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleChat]);
+  }, [toggleChat, openSearchPane]);
 
   const activeMeta = useMemo(
     () => getFileMeta(activeFile, data.projects),
@@ -335,9 +357,9 @@ export function IdeWorkspace({
   );
 
   const editorAndTerminal = (
-    <div className="flex h-full w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden bg-[var(--ide-editor)]">
+    <div className="flex h-full w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden bg-[var(--ide-editor)] print:h-auto print:overflow-visible print:bg-white">
       {/* Multi-Tab Bar */}
-      <div className="flex h-10 w-full shrink-0 items-center overflow-x-auto border-b border-[var(--ide-border)] bg-[var(--ide-sidebar)]">
+      <div className="print:hidden flex h-10 w-full shrink-0 items-center overflow-x-auto border-b border-[var(--ide-border)] bg-[var(--ide-sidebar)]">
         {openTabs.map((tabId) => {
           const meta = getFileMeta(tabId, data.projects);
           const isActive = tabId === activeFile;
@@ -380,7 +402,7 @@ export function IdeWorkspace({
       </div>
 
       {/* Breadcrumb Bar + Preview / Code Segmented Toggle */}
-      <div className="flex h-11 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--ide-border)] bg-[var(--ide-editor)] px-3 sm:h-10 sm:gap-3 sm:px-4">
+      <div className="print:hidden flex h-11 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--ide-border)] bg-[var(--ide-editor)] px-3 sm:h-10 sm:gap-3 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-[12px] text-[var(--ide-fg-subtle)]">
           <span className="hidden shrink-0 sm:inline">{workspaceHandle}</span>
           <span className="hidden shrink-0 sm:inline">/</span>
@@ -427,26 +449,28 @@ export function IdeWorkspace({
       </div>
 
       {/* Main Editor + Optional Resizable Terminal */}
-      <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-hidden">
+      <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-hidden print:h-auto print:overflow-visible">
         {terminalOpen ? (
           <Resizable
             orientation="vertical"
-            className="flex h-full w-full min-w-0 flex-col overflow-hidden"
+            className="flex h-full w-full min-w-0 flex-col overflow-hidden print:block print:h-auto print:overflow-visible"
           >
             <ResizablePanel
               id="editor-pane"
               defaultSize={68}
               minSize={30}
-              className="min-h-0 min-w-0 overflow-hidden"
+              className="min-h-0 min-w-0 overflow-hidden print:h-auto print:overflow-visible"
             >
               {viewMode === "preview" ? (
-                <div className="h-full w-full overflow-y-auto overflow-x-hidden">
+                <div className="h-full w-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
                   <PreviewView
                     fileId={activeFile}
                     data={data}
                     onOpenFile={openFile}
                   />
                 </div>
+              ) : activeFile === "activity.log" ? (
+                <GitHubActivityCodeView data={data} />
               ) : (
                 <CodeView code={codeSource} />
               )}
@@ -454,7 +478,7 @@ export function IdeWorkspace({
 
             <ResizableHandle
               aria-label="Resize terminal"
-              className="h-px shrink-0 cursor-row-resize"
+              className="print:hidden h-px shrink-0 cursor-row-resize"
             />
 
             <ResizablePanel
@@ -462,23 +486,26 @@ export function IdeWorkspace({
               defaultSize={32}
               minSize={18}
               maxSize={65}
-              className="min-h-0 min-w-0 overflow-hidden"
+              className="print:hidden min-h-0 min-w-0 overflow-hidden"
             >
               <IdeTerminal
                 data={data}
                 onOpenFile={openFile}
+                onSearch={openSearchPane}
                 onClose={() => setTerminalOpen(false)}
               />
             </ResizablePanel>
           </Resizable>
         ) : viewMode === "preview" ? (
-          <div className="h-full w-full overflow-y-auto overflow-x-hidden">
+          <div className="h-full w-full overflow-y-auto overflow-x-hidden print:h-auto print:overflow-visible">
             <PreviewView
               fileId={activeFile}
               data={data}
               onOpenFile={openFile}
             />
           </div>
+        ) : activeFile === "activity.log" ? (
+          <GitHubActivityCodeView data={data} />
         ) : (
           <CodeView code={codeSource} />
         )}
@@ -487,9 +514,9 @@ export function IdeWorkspace({
   );
 
   return (
-    <div className="flex h-dvh w-full max-w-full flex-col overflow-hidden bg-[var(--ide-chrome)] text-[var(--ide-fg)]">
+    <div className="flex h-dvh w-full max-w-full flex-col overflow-hidden bg-[var(--ide-chrome)] text-[var(--ide-fg)] print:block print:h-auto print:overflow-visible print:bg-white">
       {/* Top Title Bar */}
-      <header className="flex h-11 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--ide-border)] bg-[var(--ide-chrome)] px-2.5 sm:gap-3 sm:px-3.5">
+      <header className="print:hidden flex h-11 w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--ide-border)] bg-[var(--ide-chrome)] px-2.5 sm:gap-3 sm:px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -597,21 +624,36 @@ export function IdeWorkspace({
       </header>
 
       {/* Main IDE Body */}
-      <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden print:block print:h-auto print:overflow-visible">
         {/* Far-Left Activity Bar (Desktop) */}
-        <aside className="hidden w-11 shrink-0 flex-col items-center justify-between border-r border-[var(--ide-border)] bg-[var(--ide-chrome)] py-2 md:flex">
+        <aside className="print:hidden hidden w-11 shrink-0 flex-col items-center justify-between border-r border-[var(--ide-border)] bg-[var(--ide-chrome)] py-2 md:flex">
           <div className="flex flex-col items-center gap-1">
             <ActivityButton
-              active={sidebarOpen}
-              label="Toggle Explorer (Ctrl+B)"
-              onClick={() => setSidebarOpen((v) => !v)}
+              active={sidebarOpen && sidebarMode === "explorer"}
+              label="Explorer (Ctrl+B)"
+              onClick={() => {
+                if (sidebarOpen && sidebarMode === "explorer") {
+                  setSidebarOpen(false);
+                } else {
+                  setSidebarMode("explorer");
+                  setSidebarOpen(true);
+                }
+              }}
             >
               <Files size={18} />
             </ActivityButton>
             <ActivityButton
-              active={paletteOpen}
-              label="Command Palette (Ctrl+K)"
-              onClick={() => setPaletteOpen(true)}
+              active={sidebarOpen && sidebarMode === "search"}
+              label="Search Workspace (Ctrl+Shift+F)"
+              onClick={() => {
+                if (sidebarOpen && sidebarMode === "search") {
+                  setSidebarOpen(false);
+                } else {
+                  setSidebarMode("search");
+                  setSidebarOpen(true);
+                  setSearchFocusToken((n) => n + 1);
+                }
+              }}
             >
               <MagnifyingGlass size={18} />
             </ActivityButton>
@@ -639,13 +681,13 @@ export function IdeWorkspace({
           </div>
         </aside>
 
-        {/* Desktop Resizable Explorer + Editor + Optional Right Assistant */}
-        <div className="hidden min-h-0 min-w-0 flex-1 overflow-hidden md:flex">
+        {/* Desktop Resizable Explorer/Search + Editor + Optional Right Assistant */}
+        <div className="hidden min-h-0 min-w-0 flex-1 overflow-hidden md:flex print:block print:h-auto print:overflow-visible">
           {sidebarOpen || chatOpen ? (
             <Resizable
               key={`${sidebarOpen}-${chatOpen}`}
               orientation="horizontal"
-              className="flex h-full w-full min-w-0 overflow-hidden"
+              className="flex h-full w-full min-w-0 overflow-hidden print:block print:h-auto print:overflow-visible"
             >
               {sidebarOpen && (
                 <>
@@ -654,14 +696,24 @@ export function IdeWorkspace({
                     defaultSize="250px"
                     minSize="185px"
                     maxSize="380px"
-                    className="min-h-0 min-w-0 overflow-hidden"
+                    className="print:hidden min-h-0 min-w-0 overflow-hidden"
                   >
-                    {explorerContent}
+                    {sidebarMode === "search" ? (
+                      <IdeSearchPane
+                        data={data}
+                        query={searchQuery}
+                        onQueryChange={setSearchQuery}
+                        onOpenFile={openFile}
+                        focusToken={searchFocusToken}
+                      />
+                    ) : (
+                      explorerContent
+                    )}
                   </ResizablePanel>
 
                   <ResizableHandle
-                    aria-label="Resize file explorer"
-                    className="w-px shrink-0 cursor-col-resize"
+                    aria-label="Resize sidebar"
+                    className="print:hidden w-px shrink-0 cursor-col-resize"
                   />
                 </>
               )}
@@ -669,7 +721,7 @@ export function IdeWorkspace({
               <ResizablePanel
                 id="main-editor"
                 minSize={35}
-                className="flex min-h-0 min-w-0 flex-1 overflow-hidden"
+                className="flex min-h-0 min-w-0 flex-1 overflow-hidden print:block print:h-auto print:overflow-visible"
               >
                 {editorAndTerminal}
               </ResizablePanel>
@@ -678,7 +730,7 @@ export function IdeWorkspace({
                 <>
                   <ResizableHandle
                     aria-label="Resize assistant panel"
-                    className="w-px shrink-0 cursor-col-resize"
+                    className="print:hidden w-px shrink-0 cursor-col-resize"
                   />
 
                   <ResizablePanel
@@ -686,7 +738,7 @@ export function IdeWorkspace({
                     defaultSize="350px"
                     minSize="280px"
                     maxSize="480px"
-                    className="min-h-0 min-w-0 overflow-hidden"
+                    className="print:hidden min-h-0 min-w-0 overflow-hidden"
                   >
                     <IdeChatPanel
                       ownerName={data.about?.fullName ?? "Clarence Sadiaza"}
@@ -703,13 +755,13 @@ export function IdeWorkspace({
         </div>
 
         {/* Mobile Main Area */}
-        <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden md:hidden">
+        <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden md:hidden print:hidden">
           {editorAndTerminal}
         </div>
       </div>
 
       {/* Bottom Status Bar */}
-      <footer className="flex h-8 w-full shrink-0 items-center justify-between gap-2 border-t border-[var(--ide-border)] bg-[var(--ide-chrome)] px-3 font-mono text-[12px] text-[var(--ide-fg-muted)] md:h-7 md:px-3.5">
+      <footer className="print:hidden flex h-8 w-full shrink-0 items-center justify-between gap-2 border-t border-[var(--ide-border)] bg-[var(--ide-chrome)] px-3 font-mono text-[12px] text-[var(--ide-fg-muted)] md:h-7 md:px-3.5">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <span className="inline-flex min-w-0 items-center gap-2">
             <span className={`h-2 w-2 shrink-0 ${availabilityDot}`} />
@@ -717,10 +769,15 @@ export function IdeWorkspace({
               {data.about?.availabilityStatus ?? "Available"}
             </span>
           </span>
-          <span className="hidden shrink-0 items-center gap-1.5 text-[var(--ide-fg-muted)] sm:inline-flex">
+          <button
+            type="button"
+            onClick={() => openFile("activity.log")}
+            title="Open GitHub activity.log"
+            className="hidden shrink-0 items-center gap-1.5 text-[var(--ide-fg-muted)] transition-colors hover:text-[var(--ide-fg)] sm:inline-flex"
+          >
             <GitBranch size={13} />
             main
-          </span>
+          </button>
         </div>
 
         <div className="flex shrink-0 items-center gap-3 text-[var(--ide-fg-muted)] sm:gap-4">
@@ -749,19 +806,55 @@ export function IdeWorkspace({
       >
         <DrawerBackdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
         <DrawerContent className="flex h-dvh w-[min(290px,84vw)] flex-col border-r border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)] text-[var(--ide-fg)] shadow-[0_24px_64px_rgba(0,0,0,0.5)] focus:outline-none">
-          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-chrome)] px-3.5">
-            <DrawerTitle className="font-mono text-[12px] font-semibold uppercase tracking-wider text-[var(--ide-fg)]">
-              Explorer
-            </DrawerTitle>
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-chrome)] px-2.5">
+            <DrawerTitle className="sr-only">Workspace Sidebar</DrawerTitle>
+            <div className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-wider">
+              <button
+                type="button"
+                onClick={() => setSidebarMode("explorer")}
+                className={`px-2.5 py-1.5 transition-colors ${
+                  sidebarMode === "explorer"
+                    ? "border-b-2 border-[var(--ide-accent)] text-[var(--ide-fg)]"
+                    : "text-[var(--ide-fg-muted)]"
+                }`}
+              >
+                Explorer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarMode("search");
+                  setSearchFocusToken((n) => n + 1);
+                }}
+                className={`px-2.5 py-1.5 transition-colors ${
+                  sidebarMode === "search"
+                    ? "border-b-2 border-[var(--ide-accent)] text-[var(--ide-fg)]"
+                    : "text-[var(--ide-fg-muted)]"
+                }`}
+              >
+                Search
+              </button>
+            </div>
             <DrawerClose
               className="inline-flex h-8 w-8 items-center justify-center text-[var(--ide-fg-muted)] hover:text-[var(--ide-fg)]"
-              aria-label="Close explorer"
+              aria-label="Close sidebar"
             >
               <X size={17} />
             </DrawerClose>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {explorerContent}
+            {sidebarMode === "search" ? (
+              <IdeSearchPane
+                data={data}
+                query={searchQuery}
+                onQueryChange={setSearchQuery}
+                onOpenFile={openFile}
+                focusToken={searchFocusToken}
+                hideHeader
+              />
+            ) : (
+              explorerContent
+            )}
           </div>
         </DrawerContent>
       </Drawer>
@@ -803,6 +896,7 @@ export function IdeWorkspace({
         onOpenChange={setPaletteOpen}
         data={data}
         onOpenFile={openFile}
+        onOpenSearch={() => openSearchPane()}
         onToggleViewMode={() =>
           setViewMode((v) => (v === "preview" ? "code" : "preview"))
         }
@@ -882,6 +976,10 @@ function FileIcon({ ext }: { ext: string }) {
       return (
         <BracketsCurly size={14} className="shrink-0 text-[var(--ide-amber)]" />
       );
+    case "log":
+      return <GitBranch size={14} className="shrink-0 text-[var(--ide-green)]" />;
+    case "pdf":
+      return <FilePdf size={14} className="shrink-0 text-[var(--ide-red)]" />;
     default:
       return (
         <FileText size={14} className="shrink-0 text-[var(--ide-fg-muted)]" />

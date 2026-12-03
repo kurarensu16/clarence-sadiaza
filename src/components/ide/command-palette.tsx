@@ -23,12 +23,14 @@ import {
   FileTsx,
   FileTs,
   FileText,
+  FilePdf,
   BracketsCurly,
   TerminalWindow,
   Code,
   ArrowElbowDownLeft,
   Check,
   ChatCircleText,
+  GitBranch,
 } from "@phosphor-icons/react";
 import {
   formatProjectDate,
@@ -47,6 +49,7 @@ export function CommandPalette({
   onOpenChange,
   data,
   onOpenFile,
+  onOpenSearch,
   onToggleViewMode,
   onToggleTerminal,
   onToggleChat,
@@ -55,6 +58,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
   data: PublicPortfolioData;
   onOpenFile: (id: IdeFileId) => void;
+  onOpenSearch: () => void;
   onToggleViewMode: () => void;
   onToggleTerminal: () => void;
   onToggleChat: () => void;
@@ -75,6 +79,8 @@ export function CommandPalette({
       onToggleTerminal();
     } else if (value === "action:toggle-chat") {
       onToggleChat();
+    } else if (value === "action:open-search") {
+      onOpenSearch();
     }
   };
 
@@ -241,6 +247,23 @@ export function CommandPalette({
                   Ctrl Shift L
                 </kbd>
               </CommandItem>
+              <CommandItem
+                value="action:open-search"
+                label="Search Across Workspace"
+                className="group flex w-full cursor-pointer items-center justify-between gap-3 border-l-2 border-l-transparent px-3 py-2.5 font-mono text-[13px] text-[var(--ide-fg-muted)] transition-colors data-[highlighted]:border-l-[var(--ide-accent)] data-[highlighted]:bg-[var(--ide-surface-hover)] data-[highlighted]:text-[var(--ide-fg)]"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center border border-[var(--ide-border)] bg-[var(--ide-sidebar)]">
+                    <MagnifyingGlass size={14} />
+                  </span>
+                  <CommandItemText className="truncate">
+                    Search Across Workspace
+                  </CommandItemText>
+                </span>
+                <kbd className="hidden shrink-0 border border-[var(--ide-border)] bg-[var(--ide-chrome)] px-1.5 py-0.5 text-[11px] text-[var(--ide-fg-subtle)] sm:inline-block">
+                  Ctrl Shift F
+                </kbd>
+              </CommandItem>
             </CommandGroup>
 
             <CommandSeparator className="my-2 h-px w-full bg-[var(--ide-border)]" />
@@ -317,6 +340,10 @@ function FileExtIcon({ ext }: { ext: string }) {
       return <FileTs size={14} className="text-[var(--syn-prop)]" />;
     case "json":
       return <BracketsCurly size={14} className="text-[var(--ide-amber)]" />;
+    case "log":
+      return <GitBranch size={14} className="text-[var(--ide-green)]" />;
+    case "pdf":
+      return <FilePdf size={14} className="text-[var(--ide-red)]" />;
     default:
       return <FileText size={14} className="text-[var(--ide-fg-muted)]" />;
   }

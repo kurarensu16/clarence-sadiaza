@@ -1,0 +1,386 @@
+import { NextRequest } from "next/server";
+import type {
+  GitHubActivityPayload,
+  GitHubCommitItem,
+  GitHubContributionDay,
+  GitHubRepoItem,
+} from "@/lib/github-types";
+
+const USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
+const CACHE_TTL_MS = 15 * 60 * 1000;
+
+interface CacheEntry {
+  expiresAt: number;
+  data: GitHubActivityPayload;
+}
+
+const cache = new Map<string, CacheEntry>();
+
+function buildGitHubHeaders(token?: string): HeadersInit {
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "clarence-sadiaza-ide-portfolio",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+function groupDaysIntoWeeks(
+  days: GitHubContributionDay[]
+): GitHubContributionDay[][] {
+  if (days.length === 0) return [];
+  const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
+  const weeks: GitHubContributionDay[][] = [];
+  let currentWeek: GitHubContributionDay[] = [];
+
+  for (const day of sorted) {
+    const dow = new Date(`${day.date}T00:00:00Z`).getUTCDay(); // 0 = Sun
+    if (dow === 0 && currentWeek.length > 0) {
+      weeks.push(currentWeek);
+      currentWeek = [];
+    }
+    currentWeek.push(day);
+  }
+  if (currentWeek.length > 0) {
+    weeks.push(currentWeek);
+  }
+  return weeks.slice(-53);
+}
+
+async function fetchGraphQLCalendar(
+  username: string,
+  token: string
+): Promise<{ totalContributions: number; weeks: GitHubContributionDay[][] } | null> {
+  const query = `
+    query($login: String!) {
+      user(login: $login) {
+        contributionsCollection {
+          contributionCalendar {
+            totalContributions
+            weeks {
+              contributionDays {
+                date
+                contributionCount
+                contributionLevel
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  try {
+    const res = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "User-Agent": "clarence-sadiaza-ide-portfolio",
+      },
+      body: JSON.stringify({ query, variables: { login: username } }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      data?: {
+        user?: {
+          contributionsCollection?: {
+            contributionCalendar?: {
+              totalContributions: number;
+              weeks: Array<{
+                contributionDays: Array<{
+                  date: string;
+                  contributionCount: number;
+                  contributionLevel: string;
+                }>;
+              }>;
+            };
+          };
+        };
+      };
+    };
+
+    const cal = json.data?.user?.contributionsCollection?.contributionCalendar;
+    if (!cal) return null;
+
+    const levelMap: Record<string, 0 | 1 | 2 | 3 | 4> = {
+      NONE: 0,
+      FIRST_QUARTILE: 1,
+      SECOND_QUARTILE: 2,
+      THIRD_QUARTILE: 3,
+      FOURTH_QUARTILE: 4,
+    };
+
+    const weeks: GitHubContributionDay[][] = cal.weeks.map((w) =>
+      w.contributionDays.map((d) => ({
+        date: d.date,
+        count: d.contributionCount,
+        level: levelMap[d.contributionLevel] ?? 0,
+      }))
+    );
+
+    return {
+      totalContributions: cal.totalContributions,
+      weeks: weeks.slice(-53),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPublicCalendar(
+  username: string
+): Promise<{ totalContributions: number; weeks: GitHubContributionDay[][] }> {
+  try {
+    const res = await fetch(
+      `https://github.com/users/${encodeURIComponent(username)}/contributions`,
+      {
+        headers: {
+          "User-Agent": "clarence-sadiaza-ide-portfolio",
+          Accept: "text/html",
+        },
+      }
+    );
+    if (!res.ok) {
+      return { totalContributions: 0, weeks: [] };
+    }
+
+    const html = await res.text();
+
+    // Parse tooltip counts by cell id: <tool-tip ... for="contribution-day-component-...">4 contributions on ...
+    const countById = new Map<string, number>();
+    const tooltipRe =
+      /<tool-tip[^>]*for="([^"]+)"[^>]*>([\s\S]*?)<\/tool-tip>/gi;
+    let tMatch: RegExpExecArray | null;
+    while ((tMatch = tooltipRe.exec(html)) !== null) {
+      const id = tMatch[1];
+      const text = tMatch[2].replace(/<[^>]+>/g, "").trim();
+      const numMatch = /^(\d[\d,]*)\s+contribution/i.exec(text);
+      if (numMatch) {
+        countById.set(id, Number(numMatch[1].replace(/,/g, "")));
+      } else if (/^no\s+contribution/i.test(text)) {
+        countById.set(id, 0);
+      }
+    }
+
+    // Parse each contribution day cell
+    const days: GitHubContributionDay[] = [];
+    const tdRe = /<td\b[^>]*data-date="(\d{4}-\d{2}-\d{2})"[^>]*>/gi;
+    let dMatch: RegExpExecArray | null;
+    while ((dMatch = tdRe.exec(html)) !== null) {
+      const tag = dMatch[0];
+      const date = dMatch[1];
+      const levelMatch = /data-level="([0-4])"/.exec(tag);
+      const idMatch = /\bid="([^"]+)"/.exec(tag);
+      const level = (levelMatch ? Number(levelMatch[1]) : 0) as
+        | 0
+        | 1
+        | 2
+        | 3
+        | 4;
+      const count =
+        (idMatch ? countById.get(idMatch[1]) : undefined) ??
+        (level === 0 ? 0 : level);
+      days.push({ date, count, level });
+    }
+
+    // Parse total contributions header ("342 contributions in the last year")
+    const totalMatch = /([\d,]+)\s+contributions?\s+in\s+the\s+last\s+year/i.exec(
+      html
+    );
+    const parsedTotal = totalMatch
+      ? Number(totalMatch[1].replace(/,/g, ""))
+      : days.reduce((sum, d) => sum + d.count, 0);
+
+    return {
+      totalContributions: parsedTotal,
+      weeks: groupDaysIntoWeeks(days),
+    };
+  } catch {
+    return { totalContributions: 0, weeks: [] };
+  }
+}
+
+async function fetchCalendar(
+  username: string,
+  token?: string
+): Promise<{
+  totalContributions: number;
+  weeks: GitHubContributionDay[][];
+  source: "graphql" | "public";
+}> {
+  if (token) {
+    const gql = await fetchGraphQLCalendar(username, token);
+    if (gql) {
+      return { ...gql, source: "graphql" };
+    }
+  }
+  const pub = await fetchPublicCalendar(username);
+  return { ...pub, source: "public" };
+}
+
+export async function GET(req: NextRequest) {
+  const rawUser =
+    req.nextUrl.searchParams.get("username")?.trim() ||
+    process.env.GITHUB_USERNAME?.trim() ||
+    "kurarensu16";
+
+  if (!USERNAME_RE.test(rawUser)) {
+    return Response.json({ error: "Invalid GitHub username." }, { status: 400 });
+  }
+
+  const cacheKey = rawUser.toLowerCase();
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return Response.json(cached.data, {
+      headers: {
+        "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+      },
+    });
+  }
+
+  const token = process.env.GITHUB_TOKEN?.trim();
+  const headers = buildGitHubHeaders(token);
+
+  const [userRes, reposRes, calendarResult] = await Promise.all([
+    fetch(`https://api.github.com/users/${encodeURIComponent(rawUser)}`, {
+      headers,
+    }).catch(() => null),
+    fetch(
+      `https://api.github.com/users/${encodeURIComponent(rawUser)}/repos?sort=pushed&per_page=8&type=owner`,
+      { headers }
+    ).catch(() => null),
+    fetchCalendar(rawUser, token),
+  ]);
+
+  let publicRepos = 0;
+  let followers = 0;
+  let profileUrl = `https://github.com/${rawUser}`;
+  let degraded = false;
+
+  if (userRes && userRes.ok) {
+    const u = (await userRes.json()) as {
+      public_repos?: number;
+      followers?: number;
+      html_url?: string;
+    };
+    publicRepos = u.public_repos ?? 0;
+    followers = u.followers ?? 0;
+    profileUrl = u.html_url ?? profileUrl;
+  } else {
+    degraded = true;
+  }
+
+  const repos: GitHubRepoItem[] = [];
+  if (reposRes && reposRes.ok) {
+    const rawRepos = (await reposRes.json()) as Array<{
+      name: string;
+      full_name: string;
+      description: string | null;
+      language: string | null;
+      stargazers_count: number;
+      forks_count: number;
+      pushed_at: string;
+      html_url: string;
+      fork?: boolean;
+    }>;
+
+    for (const r of rawRepos) {
+      if (r.fork) continue;
+      repos.push({
+        name: r.name,
+        fullName: r.full_name,
+        description: r.description,
+        language: r.language,
+        stars: r.stargazers_count,
+        forks: r.forks_count,
+        pushedAt: r.pushed_at,
+        url: r.html_url,
+      });
+      if (repos.length >= 6) break;
+    }
+  }
+
+  // Fetch recent commits directly from the top 4 recently pushed repos
+  // (GitHub's /events/public PushEvent payload no longer includes commit lists)
+  const commits: GitHubCommitItem[] = [];
+  if (repos.length > 0) {
+    const topRepos = repos.slice(0, 4);
+    const commitLists = await Promise.all(
+      topRepos.map(async (repo) => {
+        try {
+          const res = await fetch(
+            `https://api.github.com/repos/${repo.fullName}/commits?per_page=5`,
+            { headers }
+          );
+          if (!res.ok) return [] as GitHubCommitItem[];
+          const raw = (await res.json()) as Array<{
+            sha: string;
+            html_url: string;
+            commit?: {
+              message?: string;
+              author?: { date?: string };
+              committer?: { date?: string };
+            };
+          }>;
+          return raw.map((c) => ({
+            sha: c.sha,
+            shortSha: c.sha.slice(0, 7),
+            message: c.commit?.message?.split("\n")[0]?.trim() || "Update",
+            repo: repo.name,
+            date:
+              c.commit?.author?.date ??
+              c.commit?.committer?.date ??
+              repo.pushedAt,
+            url: c.html_url,
+          }));
+        } catch {
+          return [] as GitHubCommitItem[];
+        }
+      })
+    );
+
+    const merged = commitLists
+      .flat()
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const seen = new Set<string>();
+    for (const item of merged) {
+      if (seen.has(item.sha)) continue;
+      seen.add(item.sha);
+      commits.push(item);
+      if (commits.length >= 12) break;
+    }
+  }
+
+  const payload: GitHubActivityPayload = {
+    username: rawUser,
+    profileUrl,
+    publicRepos,
+    followers,
+    totalContributions: calendarResult.totalContributions,
+    weeks: calendarResult.weeks,
+    commits,
+    repos,
+    fetchedAt: Date.now(),
+    source: calendarResult.source,
+    degraded:
+      degraded &&
+      calendarResult.weeks.length === 0 &&
+      commits.length === 0 &&
+      repos.length === 0,
+  };
+
+  cache.set(cacheKey, {
+    expiresAt: Date.now() + CACHE_TTL_MS,
+    data: payload,
+  });
+
+  return Response.json(payload, {
+    headers: {
+      "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+    },
+  });
+}
