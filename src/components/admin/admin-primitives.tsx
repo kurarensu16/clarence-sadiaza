@@ -245,11 +245,45 @@ export function FileUploadField({
 
   const previewUrl = localPreview ?? currentUrl;
 
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  const MAX_PDF_BYTES = 10 * 1024 * 1024;
+  const ALLOWED_IMAGE_TYPES = new Set([
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+  ]);
+
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploading(true);
     setError(null);
+
+    if (kind === "image") {
+      if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+        setError("Unsupported image format. Use PNG, JPG, WebP, or GIF.");
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        setError("Image exceeds 5 MB limit.");
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+    } else if (kind === "pdf") {
+      if (file.type !== "application/pdf") {
+        setError("Only PDF files are allowed.");
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+      if (file.size > MAX_PDF_BYTES) {
+        setError("PDF exceeds 10 MB limit.");
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+    }
+
+    setUploading(true);
     try {
       const uploadUrl = await generateUploadUrl({});
       const res = await fetch(uploadUrl, {
@@ -359,12 +393,33 @@ export function MultiImageUploadField({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  const ALLOWED_IMAGE_TYPES = new Set([
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+  ]);
+
   const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
 
-    setUploading(true);
     setError(null);
+    for (const file of files) {
+      if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+        setError(`"${file.name}" is not a supported image (PNG, JPG, WebP, GIF).`);
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        setError(`"${file.name}" exceeds the 5 MB limit.`);
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+    }
+
+    setUploading(true);
     try {
       const added: UploadedImageItem[] = [];
       for (const file of files) {

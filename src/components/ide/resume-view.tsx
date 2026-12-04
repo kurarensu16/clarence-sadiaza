@@ -16,6 +16,7 @@ import {
   sortProjectsNewestFirst,
   type PublicPortfolioData,
 } from "@/lib/portfolio-types";
+import { sanitizeExternalUrl } from "@/lib/safe-url";
 import type { IdeFileId } from "./ide-files";
 
 export function ResumeView({
@@ -171,20 +172,24 @@ export function ResumeView({
                   {email}
                 </a>
               )}
-              {socials.slice(0, 3).map((s) => (
-                <a
-                  key={s.label}
-                  href={s.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-[var(--ide-accent)] print:text-black"
-                >
-                  <Globe size={13} className="shrink-0 print:hidden" />
-                  <span>
-                    {s.label}: {s.handle}
-                  </span>
-                </a>
-              ))}
+              {socials.slice(0, 3).map((s) => {
+                const safeHref = sanitizeExternalUrl(s.url);
+                if (!safeHref) return null;
+                return (
+                  <a
+                    key={s.label}
+                    href={safeHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 hover:text-[var(--ide-accent)] print:text-black"
+                  >
+                    <Globe size={13} className="shrink-0 print:hidden" />
+                    <span>
+                      {s.label}: {s.handle}
+                    </span>
+                  </a>
+                );
+              })}
             </div>
           </header>
 

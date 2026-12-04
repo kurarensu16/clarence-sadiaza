@@ -133,9 +133,30 @@ export const getProjectBySlug = query({
   },
 });
 
+const ALLOWED_CORE_FILES = new Set([
+  "about.tsx",
+  "experience.json",
+  "stack.config.ts",
+  "projects/index.tsx",
+  "certifications.md",
+  "contact.ts",
+  "activity.log",
+  "resume.pdf",
+]);
+
+const MAX_LOCATION_ROWS = 500;
+
+function sanitizeLocationText(raw: string, maxLen: number): string {
+  return raw
+    .replace(/[^\p{L}\p{N}\s.,'-]/gu, "")
+    .trim()
+    .slice(0, maxLen);
+}
+
 /**
  * Cookie-free file & visitor location tracking (called from /api/track).
- * Stores only approximate city/region/country and file counts—never raw IPs.
+ * Validates fileIds against real portfolio files and stores only approximate
+ * city/region/country counts—never raw IPs.
  */
 export const recordVisitEvent = mutation({
   args: {
@@ -149,7 +170,24 @@ export const recordVisitEvent = mutation({
 
     if (args.fileId) {
       const cleanFile = args.fileId.trim().slice(0, 120);
-      if (cleanFile) {
+      let isAllowed = ALLOWED_CORE_FILES.has(cleanFile);
+
+      if (
+        !isAllowed &&
+        cleanFile.startsWith("projects/") &&
+        cleanFile.endsWith(".mdx")
+      ) {
+        const slug = cleanFile.slice("projects/".length, -".mdx".length);
+        if (slug.length > 0 && slug.length <= 80) {
+          const project = await ctx.db
+            .query("projects")
+            .withIndex("by_slug", (q) => q.eq("slug", slug))
+            .first();
+          isAllowed = Boolean(project);
+        }
+      }
+
+      if (isAllowed) {
         const existingFile = await ctx.db
           .query("fileViews")
           .withIndex("by_file", (q) => q.eq("fileId", cleanFile))
@@ -170,9 +208,10 @@ export const recordVisitEvent = mutation({
     }
 
     if (args.city || args.country) {
-      const city = (args.city || "Unknown").trim().slice(0, 80);
-      const region = (args.region || "").trim().slice(0, 40);
-      const country = (args.country || "Unknown").trim().slice(0, 40);
+      const city = sanitizeLocationText(args.city || "Unknown", 80) || "Unknown";
+      const region = sanitizeLocationText(args.region || "", 40);
+      const country =
+        sanitizeLocationText(args.country || "Unknown", 40) || "Unknown";
       const locationKey = `${city.toLowerCase()}|${region.toLowerCase()}|${country.toLowerCase()}`;
 
       const existingLoc = await ctx.db
@@ -185,14 +224,19 @@ export const recordVisitEvent = mutation({
           lastVisitedAt: now,
         });
       } else {
-        await ctx.db.insert("visitorLocations", {
-          locationKey,
-          city,
-          region,
-          country,
-          visits: 1,
-          lastVisitedAt: now,
-        });
+        const existingCount = (
+          await ctx.db.query("visitorLocations").take(MAX_LOCATION_ROWS)
+        ).length;
+        if (existingCount < MAX_LOCATION_ROWS) {
+          await ctx.db.insert("visitorLocations", {
+            locationKey,
+            city,
+            region,
+            country,
+            visits: 1,
+            lastVisitedAt: now,
+          });
+        }
       }
     }
 

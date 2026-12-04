@@ -374,6 +374,26 @@ export const reorderStackItems = mutation({
 // Projects CRUD
 // ---------------------------------------------------------------------------
 
+const SAFE_URL_PROTOCOLS = new Set(["https:", "http:", "mailto:"]);
+
+function sanitizeOptionalUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (!SAFE_URL_PROTOCOLS.has(parsed.protocol)) {
+      throw new Error(`Unsupported URL protocol: ${parsed.protocol}`);
+    }
+    return parsed.toString();
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Unsupported URL")) {
+      throw err;
+    }
+    throw new Error(`Invalid URL: "${trimmed}" (must start with https:// or http://)`);
+  }
+}
+
 export const createProject = mutation({
   args: {
     title: v.string(),
@@ -400,6 +420,8 @@ export const createProject = mutation({
     const maxOrder = existing.reduce((m, item) => Math.max(m, item.order), -1);
     const id = await ctx.db.insert("projects", {
       ...args,
+      liveUrl: sanitizeOptionalUrl(args.liveUrl),
+      repoUrl: sanitizeOptionalUrl(args.repoUrl),
       order: maxOrder + 1,
     });
     await scheduleRagSync(ctx);
@@ -443,6 +465,8 @@ export const updateProject = mutation({
 
     await ctx.db.patch(id, {
       ...fields,
+      liveUrl: sanitizeOptionalUrl(fields.liveUrl),
+      repoUrl: sanitizeOptionalUrl(fields.repoUrl),
       coverStorageId: nextCover,
       galleryStorageIds:
         galleryStorageIds !== undefined
@@ -493,6 +517,7 @@ export const createCertification = mutation({
     const maxOrder = existing.reduce((m, item) => Math.max(m, item.order), -1);
     const id = await ctx.db.insert("certifications", {
       ...args,
+      credentialUrl: sanitizeOptionalUrl(args.credentialUrl),
       order: maxOrder + 1,
     });
     await scheduleRagSync(ctx);
@@ -524,6 +549,7 @@ export const updateCertification = mutation({
 
     await ctx.db.patch(id, {
       ...fields,
+      credentialUrl: sanitizeOptionalUrl(fields.credentialUrl),
       badgeStorageId: nextBadge,
     });
     await scheduleRagSync(ctx);
@@ -571,8 +597,13 @@ export const upsertContact = mutation({
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     const existing = await ctx.db.query("contact").first();
+    const sanitizedSocials = args.socials.map((s) => ({
+      ...s,
+      url: sanitizeOptionalUrl(s.url) ?? "",
+    }));
     const payload = {
       ...args,
+      socials: sanitizedSocials,
       updatedAt: Date.now(),
     };
     const id = existing

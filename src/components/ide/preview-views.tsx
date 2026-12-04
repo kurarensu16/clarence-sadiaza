@@ -37,6 +37,7 @@ import {
   type PublicPortfolioData,
   type ProjectData,
 } from "@/lib/portfolio-types";
+import { sanitizeExternalUrl } from "@/lib/safe-url";
 import type { IdeFileId } from "./ide-files";
 import { GitHubActivityView } from "./github-activity-view";
 import { ResumeView } from "./resume-view";
@@ -606,9 +607,9 @@ function ProjectsPreview({
                   </button>
 
                   <div className="flex items-center gap-3.5 text-[var(--ide-fg-muted)]">
-                    {project.repoUrl && (
+                    {sanitizeExternalUrl(project.repoUrl) && (
                       <a
-                        href={project.repoUrl}
+                        href={sanitizeExternalUrl(project.repoUrl)}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 hover:text-[var(--ide-fg)]"
@@ -617,9 +618,9 @@ function ProjectsPreview({
                         Code
                       </a>
                     )}
-                    {project.liveUrl && (
+                    {sanitizeExternalUrl(project.liveUrl) && (
                       <a
-                        href={project.liveUrl}
+                        href={sanitizeExternalUrl(project.liveUrl)}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 hover:text-[var(--ide-fg)]"
@@ -763,9 +764,9 @@ function ProjectDetailPreview({
         </div>
 
         <div className="flex items-center gap-2">
-          {project.repoUrl && (
+          {sanitizeExternalUrl(project.repoUrl) && (
             <a
-              href={project.repoUrl}
+              href={sanitizeExternalUrl(project.repoUrl)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-9 items-center gap-1.5 border border-[var(--ide-border-strong)] bg-[var(--ide-surface)] px-3.5 font-mono text-[13px] text-[var(--ide-fg)] hover:border-[var(--ide-accent)]"
@@ -773,9 +774,9 @@ function ProjectDetailPreview({
               <GithubLogo size={15} /> Repository
             </a>
           )}
-          {project.liveUrl && (
+          {sanitizeExternalUrl(project.liveUrl) && (
             <a
-              href={project.liveUrl}
+              href={sanitizeExternalUrl(project.liveUrl)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-9 items-center gap-1.5 border border-[var(--ide-accent)] bg-[var(--ide-accent)] px-3.5 font-mono text-[13px] font-medium text-[var(--ide-accent-fg)] hover:opacity-90"
@@ -975,9 +976,9 @@ function CertificationsPreview({ data }: { data: PublicPortfolioData }) {
               </div>
             </div>
 
-            {cert.credentialUrl && (
+            {sanitizeExternalUrl(cert.credentialUrl) && (
               <a
-                href={cert.credentialUrl}
+                href={sanitizeExternalUrl(cert.credentialUrl)}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex h-9 items-center gap-1.5 border border-[var(--ide-border-strong)] bg-[var(--ide-editor)] px-3.5 font-mono text-[12px] text-[var(--ide-fg)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-accent)]"
@@ -1080,7 +1081,7 @@ function ContactPreview({ data }: { data: PublicPortfolioData }) {
             {contact.socials.map((s, idx) => (
               <a
                 key={idx}
-                href={s.url}
+                href={sanitizeExternalUrl(s.url) ?? "#"}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-between bg-[var(--ide-sidebar)] px-4.5 py-3.5 transition-colors hover:bg-[var(--ide-surface)]"

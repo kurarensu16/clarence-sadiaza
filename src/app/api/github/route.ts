@@ -1,22 +1,56 @@
-import { NextRequest } from "next/server";
-import type {
-  GitHubActivityPayload,
-  GitHubCommitItem,
-  GitHubContributionDay,
-  GitHubLanguageStat,
-  GitHubRepoItem,
-  GitHubRepoSummary,
+import { ConvexHttpClient } from "convex/browser";
+import { api } from "../../../../convex/_generated/api";
+import {
+  extractGitHubUsername,
+  type GitHubActivityPayload,
+  type GitHubCommitItem,
+  type GitHubContributionDay,
+  type GitHubLanguageStat,
+  type GitHubRepoItem,
+  type GitHubRepoSummary,
 } from "@/lib/github-types";
+import type { PublicPortfolioData } from "@/lib/portfolio-types";
 
 const USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
 const CACHE_TTL_MS = 15 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 8000;
+const DEFAULT_OWNER = "kurarensu16";
 
 interface CacheEntry {
   expiresAt: number;
   data: GitHubActivityPayload;
 }
 
-const cache = new Map<string, CacheEntry>();
+// Single bounded cache entry for the portfolio owner only (prevents proxy/memory abuse)
+let ownerCache: CacheEntry | null = null;
+
+async function resolveOwnerGitHubUsername(): Promise<string> {
+  const envUser = process.env.GITHUB_USERNAME?.trim();
+  if (envUser && USERNAME_RE.test(envUser)) {
+    return envUser;
+  }
+
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (convexUrl) {
+    try {
+      const client = new ConvexHttpClient(convexUrl);
+      const portfolio = (await client.query(
+        api.portfolio.getPublicPortfolio,
+        {}
+      )) as PublicPortfolioData | null;
+      if (portfolio) {
+        const extracted = extractGitHubUsername(portfolio);
+        if (USERNAME_RE.test(extracted)) {
+          return extracted;
+        }
+      }
+    } catch {
+      // Fall through to default owner
+    }
+  }
+
+  return DEFAULT_OWNER;
+}
 
 function buildGitHubHeaders(token?: string): HeadersInit {
   const headers: Record<string, string> = {
@@ -83,6 +117,7 @@ async function fetchGraphQLCalendar(
         "User-Agent": "clarence-sadiaza-ide-portfolio",
       },
       body: JSON.stringify({ query, variables: { login: username } }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
@@ -143,6 +178,7 @@ async function fetchPublicCalendar(
           "User-Agent": "clarence-sadiaza-ide-portfolio",
           Accept: "text/html",
         },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       }
     );
     if (!res.ok) {
@@ -223,36 +259,27 @@ async function fetchCalendar(
   return { ...pub, source: "public" };
 }
 
-export async function GET(req: NextRequest) {
-  const rawUser =
-    req.nextUrl.searchParams.get("username")?.trim() ||
-    process.env.GITHUB_USERNAME?.trim() ||
-    "kurarensu16";
-
-  if (!USERNAME_RE.test(rawUser)) {
-    return Response.json({ error: "Invalid GitHub username." }, { status: 400 });
-  }
-
-  const cacheKey = rawUser.toLowerCase();
-  const cached = cache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return Response.json(cached.data, {
+export async function GET() {
+  if (ownerCache && ownerCache.expiresAt > Date.now()) {
+    return Response.json(ownerCache.data, {
       headers: {
         "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
       },
     });
   }
 
+  const rawUser = await resolveOwnerGitHubUsername();
   const token = process.env.GITHUB_TOKEN?.trim();
   const headers = buildGitHubHeaders(token);
 
   const [userRes, reposRes, calendarResult] = await Promise.all([
     fetch(`https://api.github.com/users/${encodeURIComponent(rawUser)}`, {
       headers,
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }).catch(() => null),
     fetch(
       `https://api.github.com/users/${encodeURIComponent(rawUser)}/repos?sort=pushed&per_page=100&type=owner`,
-      { headers }
+      { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
     ).catch(() => null),
     fetchCalendar(rawUser, token),
   ]);
@@ -358,7 +385,7 @@ export async function GET(req: NextRequest) {
         try {
           const res = await fetch(
             `https://api.github.com/repos/${repo.fullName}/commits?per_page=5`,
-            { headers }
+            { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
           );
           if (!res.ok) return [] as GitHubCommitItem[];
           const raw = (await res.json()) as Array<{
@@ -420,10 +447,10 @@ export async function GET(req: NextRequest) {
       repos.length === 0,
   };
 
-  cache.set(cacheKey, {
+  ownerCache = {
     expiresAt: Date.now() + CACHE_TTL_MS,
     data: payload,
-  });
+  };
 
   return Response.json(payload, {
     headers: {
