@@ -3,7 +3,9 @@ import type {
   GitHubActivityPayload,
   GitHubCommitItem,
   GitHubContributionDay,
+  GitHubLanguageStat,
   GitHubRepoItem,
+  GitHubRepoSummary,
 } from "@/lib/github-types";
 
 const USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
@@ -249,7 +251,7 @@ export async function GET(req: NextRequest) {
       headers,
     }).catch(() => null),
     fetch(
-      `https://api.github.com/users/${encodeURIComponent(rawUser)}/repos?sort=pushed&per_page=8&type=owner`,
+      `https://api.github.com/users/${encodeURIComponent(rawUser)}/repos?sort=pushed&per_page=100&type=owner`,
       { headers }
     ).catch(() => null),
     fetchCalendar(rawUser, token),
@@ -274,12 +276,16 @@ export async function GET(req: NextRequest) {
   }
 
   const repos: GitHubRepoItem[] = [];
+  const repoIndex: GitHubRepoSummary[] = [];
+  const langMap = new Map<string, { count: number; latestPushedAt: string }>();
+
   if (reposRes && reposRes.ok) {
     const rawRepos = (await reposRes.json()) as Array<{
       name: string;
       full_name: string;
       description: string | null;
       language: string | null;
+      topics?: string[];
       stargazers_count: number;
       forks_count: number;
       pushed_at: string;
@@ -289,19 +295,58 @@ export async function GET(req: NextRequest) {
 
     for (const r of rawRepos) {
       if (r.fork) continue;
-      repos.push({
+
+      repoIndex.push({
         name: r.name,
-        fullName: r.full_name,
-        description: r.description,
-        language: r.language,
-        stars: r.stargazers_count,
-        forks: r.forks_count,
-        pushedAt: r.pushed_at,
         url: r.html_url,
+        language: r.language,
+        topics: Array.isArray(r.topics) ? r.topics : [],
+        pushedAt: r.pushed_at,
+        stars: r.stargazers_count,
       });
-      if (repos.length >= 6) break;
+
+      if (r.language) {
+        const prev = langMap.get(r.language);
+        if (!prev) {
+          langMap.set(r.language, { count: 1, latestPushedAt: r.pushed_at });
+        } else {
+          prev.count += 1;
+          if (r.pushed_at > prev.latestPushedAt) {
+            prev.latestPushedAt = r.pushed_at;
+          }
+        }
+      }
+
+      if (repos.length < 6) {
+        repos.push({
+          name: r.name,
+          fullName: r.full_name,
+          description: r.description,
+          language: r.language,
+          stars: r.stargazers_count,
+          forks: r.forks_count,
+          pushedAt: r.pushed_at,
+          url: r.html_url,
+        });
+      }
     }
   }
+
+  const totalLangRepos = Array.from(langMap.values()).reduce(
+    (sum, v) => sum + v.count,
+    0
+  );
+  const languages: GitHubLanguageStat[] = Array.from(langMap.entries())
+    .map(([name, info]) => ({
+      name,
+      repoCount: info.count,
+      percentage:
+        totalLangRepos > 0
+          ? Math.round((info.count / totalLangRepos) * 100)
+          : 0,
+      latestPushedAt: info.latestPushedAt,
+    }))
+    .sort((a, b) => b.repoCount - a.repoCount);
 
   // Fetch recent commits directly from the top 4 recently pushed repos
   // (GitHub's /events/public PushEvent payload no longer includes commit lists)
@@ -364,6 +409,8 @@ export async function GET(req: NextRequest) {
     weeks: calendarResult.weeks,
     commits,
     repos,
+    languages,
+    repoIndex,
     fetchedAt: Date.now(),
     source: calendarResult.source,
     degraded:

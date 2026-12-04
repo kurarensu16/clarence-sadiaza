@@ -26,6 +26,22 @@ export interface GitHubRepoItem {
   url: string;
 }
 
+export interface GitHubLanguageStat {
+  name: string;
+  repoCount: number;
+  percentage: number;
+  latestPushedAt: string;
+}
+
+export interface GitHubRepoSummary {
+  name: string;
+  url: string;
+  language: string | null;
+  topics: string[];
+  pushedAt: string;
+  stars: number;
+}
+
 export interface GitHubActivityPayload {
   username: string;
   profileUrl: string;
@@ -35,6 +51,8 @@ export interface GitHubActivityPayload {
   weeks: GitHubContributionDay[][];
   commits: GitHubCommitItem[];
   repos: GitHubRepoItem[];
+  languages: GitHubLanguageStat[];
+  repoIndex: GitHubRepoSummary[];
   fetchedAt: number;
   source: "graphql" | "public";
   degraded?: boolean;

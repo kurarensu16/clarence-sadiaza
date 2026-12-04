@@ -157,36 +157,39 @@ export function generateCodeSource(
     }
 
     case "stack.config.ts": {
-      const grouped = new Map<
-        string,
-        Array<{ name: string; level: string; icon?: string }>
-      >();
+      const grouped = new Map<string, string[]>();
       for (const item of data.stackItems) {
         const list = grouped.get(item.category) ?? [];
-        list.push({
-          name: item.name,
-          level: item.proficiency,
-          icon: item.icon,
-        });
+        list.push(item.name);
         grouped.set(item.category, list);
       }
 
       const lines = [
         `// portfolio/stack.config.ts`,
-        `import type { StackConfig } from "./types";`,
-        ``,
-        `export const stackConfig: StackConfig = {`,
+        `// Technologies backed by shipped projects, work history, and public GitHub repos`,
+        `export const stackConfig = {`,
       ];
       for (const [category, items] of grouped.entries()) {
         lines.push(`  ${JSON.stringify(category)}: [`);
-        for (const item of items) {
+        for (const name of items) {
+          const usedIn = data.projects
+            .filter((p) =>
+              p.techStack.some(
+                (t) =>
+                  t.toLowerCase().replace(/[^a-z0-9]/g, "") ===
+                  name.toLowerCase().replace(/[^a-z0-9]/g, "")
+              )
+            )
+            .map((p) => p.slug);
           lines.push(
-            `    { name: ${JSON.stringify(item.name)}, proficiency: ${JSON.stringify(item.level)}${item.icon ? `, icon: ${JSON.stringify(item.icon)}` : ""} },`
+            usedIn.length > 0
+              ? `    { name: ${JSON.stringify(name)}, usedIn: [${usedIn.map((s) => JSON.stringify(s)).join(", ")}] },`
+              : `    { name: ${JSON.stringify(name)} },`
           );
         }
         lines.push(`  ],`);
       }
-      lines.push(`};`, ``, `export default stackConfig;`);
+      lines.push(`} as const;`, ``, `export default stackConfig;`);
       return lines.join("\n");
     }
 

@@ -38,9 +38,9 @@ import {
   type ProjectData,
 } from "@/lib/portfolio-types";
 import type { IdeFileId } from "./ide-files";
-import { StackIcon } from "./stack-icons";
 import { GitHubActivityView } from "./github-activity-view";
 import { ResumeView } from "./resume-view";
+import { StackView } from "./stack-view";
 
 export function PreviewView({
   fileId,
@@ -58,7 +58,7 @@ export function PreviewView({
     return <ExperiencePreview data={data} />;
   }
   if (fileId === "stack.config.ts") {
-    return <StackPreview data={data} />;
+    return <StackView data={data} onOpenFile={onOpenFile} />;
   }
   if (fileId === "projects/index.tsx") {
     return <ProjectsPreview data={data} onOpenFile={onOpenFile} />;
@@ -319,80 +319,6 @@ function ExperiencePreview({ data }: { data: PublicPortfolioData }) {
               </div>
             )}
           </article>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Stack (with icons)
-// ---------------------------------------------------------------------------
-
-function StackPreview({ data }: { data: PublicPortfolioData }) {
-  if (data.stackItems.length === 0) {
-    return <EmptyPane label="stack.config.ts" />;
-  }
-
-  const grouped = new Map<string, typeof data.stackItems>();
-  for (const item of data.stackItems) {
-    const arr = grouped.get(item.category) ?? [];
-    arr.push(item);
-    grouped.set(item.category, arr);
-  }
-
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-9 md:px-10 md:py-11">
-      <SectionHeader
-        title="Tech Stack"
-        subtitle={`${data.stackItems.length} technologies across ${grouped.size} categories`}
-      />
-
-      <div className="mt-6 flex flex-col gap-5">
-        {Array.from(grouped.entries()).map(([category, items]) => (
-          <section
-            key={category}
-            className="border border-[var(--ide-border-strong)] bg-[var(--ide-sidebar)]"
-          >
-            <div className="flex items-center justify-between border-b border-[var(--ide-border-strong)] bg-[var(--ide-surface)] px-4 py-2.5">
-              <h2 className="font-mono text-[12px] font-medium uppercase tracking-wider text-[var(--ide-fg)]">
-                {category}
-              </h2>
-              <span className="font-mono text-[12px] tabular-nums text-[var(--ide-fg-muted)]">
-                {items.length}
-              </span>
-            </div>
-            <div className="grid grid-cols-1 divide-y divide-[var(--ide-border)] sm:grid-cols-2 sm:divide-y-0">
-              {items.map((item, idx) => (
-                <div
-                  key={item._id}
-                  className={`flex items-center justify-between px-4 py-3 ${
-                    idx % 2 === 0 ? "sm:border-r sm:border-[var(--ide-border)]" : ""
-                  } ${idx >= 2 ? "sm:border-t sm:border-[var(--ide-border)]" : ""}`}
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--ide-border-strong)] bg-[var(--ide-editor)]">
-                      <StackIcon name={item.name} icon={item.icon} size={17} />
-                    </span>
-                    <span className="text-[14px] font-medium text-[var(--ide-fg)]">
-                      {item.name}
-                    </span>
-                  </div>
-                  <span
-                    className={`font-mono text-[12px] ${
-                      item.proficiency === "Core"
-                        ? "text-[var(--ide-accent)]"
-                        : item.proficiency === "Proficient"
-                          ? "text-[var(--ide-fg-muted)]"
-                          : "text-[var(--ide-fg-subtle)]"
-                    }`}
-                  >
-                    {item.proficiency}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
         ))}
       </div>
     </div>

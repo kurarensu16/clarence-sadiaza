@@ -138,7 +138,7 @@ export function searchPortfolio(
   {
     const entries = data.stackItems.map((s) => ({
       field: s.category,
-      text: `${s.name} (${s.proficiency})`,
+      text: `${s.name} — ${s.category}`,
     }));
     const matches = collectMatches(entries, query, caseSensitive);
     if (matches.length > 0) {
